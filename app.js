@@ -26,7 +26,6 @@ const GROUP_LABEL = {
 const state = {
   data: null,
   filters: { q: '', site: '', group: '', s5000: false },
-  sort: { key: 'name', dir: 1 },
   playing: null,
   pq: '',
   bound: false
@@ -112,8 +111,6 @@ function startApp(data) {
   applyPoolOverrides();
 
   $('#version').textContent = data.meta.version.replace(/^V/, 'Data V');
-  const sites = [...new Set(data.formats.map(f => f.site))];
-  $('#f-site').innerHTML = '<option value="">All sites</option>' + sites.map(s => `<option>${esc(s)}</option>`).join('');
 
   initCalc(data.calc);
 
@@ -182,11 +179,12 @@ function route() {
    Formats list
    ============================================================ */
 
+const GROUP_ORDER = ['scheduled', 'random', 'fitness', 'seasonal', 'royalty-free', 'ai'];
+
 function visibleFormats() {
   const { q, site, group, s5000 } = state.filters;
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const { key, dir } = state.sort;
-  const list = state.data.formats.filter(f => {
+  return state.data.formats.filter(f => {
     if (site && f.site !== site) return false;
     if (group && f.group !== group) return false;
     if (s5000 && !/^yes/i.test(f.s5000)) return false;
@@ -195,68 +193,67 @@ function visibleFormats() {
       if (!terms.every(t => hay.includes(t))) return false;
     }
     return true;
+  }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { numeric: true, sensitivity: 'base' }) || a.id - b.id);
+}
+
+function renderChips() {
+  document.querySelectorAll('#type-chips .pill').forEach(b => {
+    const on = b.dataset.group === state.filters.group;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   });
-  const val = f => key === 'tracks' ? (f.tracks ?? -1)
-    : key === 'number' ? (parseInt(f.number, 10) || 0)
-    : String(f.name).toLowerCase();
-  list.sort((a, b) => {
-    const x = val(a), y = val(b);
-    return (x < y ? -1 : x > y ? 1 : 0) * dir || a.id - b.id;
-  });
-  return list;
+  const sites = [...new Set(state.data.formats.map(f => f.site))];
+  $('#site-chips').innerHTML = ['', ...sites].map(v => {
+    const on = state.filters.site === v;
+    return `<button class="pill ${on ? 'on' : ''}" data-site="${esc(v)}" aria-pressed="${on}" type="button">${v ? esc(v) : 'All sites'}</button>`;
+  }).join('') + `<button class="pill ${state.filters.s5000 ? 'on' : ''}" data-s5000="1" aria-pressed="${state.filters.s5000}" type="button">s5000</button>`;
+}
+
+function itemHtml(f, running) {
+  const playing = state.playing && state.playing.id === f.id;
+  const sub = [f.number ? '#' + f.number : '', f.pool, f.site].filter(Boolean).map(esc).join(' · ');
+  return `<div class="item ${playing ? 'playing' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-label="${esc(f.name)}, details">
+    <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? '❚❚' : '▶'}</button>
+    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}</div></div>
+    <div class="item-end">${f.tracks != null ? `<strong>${nf.format(f.tracks)}</strong>titles` : ''}</div>
+  </div>`;
 }
 
 function renderFormats() {
   if (!state.data) return;
+  renderChips();
   const list = visibleFormats();
-  $('#count').textContent = `${list.length} of ${state.data.formats.length} formats`;
-  const rows = $('#rows');
   const running = !$('#audio').paused;
-  if (!list.length) {
-    rows.innerHTML = `<tr><td colspan="9" class="empty">No formats match your filters.</td></tr>`;
-  } else {
-    rows.innerHTML = list.map(f => {
-      const playing = state.playing && state.playing.id === f.id;
-      const yes = /^yes/i.test(f.s5000);
-      return `<tr data-id="${f.id}" class="${playing ? 'playing' : ''}">
-        <td class="c-play"><button class="play" data-play="${f.id}" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? '❚❚' : '▶'}</button></td>
-        <td class="name" data-label="Name">${esc(f.name)}</td>
-        <td data-label="Number">${esc(f.number)}</td>
-        <td data-label="Pool">${esc(f.pool)}</td>
-        <td class="num" data-label="Tracks">${f.tracks != null ? nf.format(f.tracks) : ''}</td>
-        <td data-label="s5000">${f.s5000 ? `<span class="tag ${yes ? 'yes' : ''}">${esc(f.s5000)}</span>` : ''}</td>
-        <td data-label="Update cycle">${esc(f.cycle)}${f.cycleNote ? ` <small title="${esc(f.cycleNote)}">(+ weekly main songs)</small>` : ''}</td>
-        <td class="notes" data-label="Notes">${esc(f.notes)}</td>
-        <td data-label="Site"><span class="tag">${esc(f.site)}</span></td>
-      </tr>`;
-    }).join('');
-  }
-  document.querySelectorAll('thead button[data-sort]').forEach(b => {
-    if (b.dataset.sort === state.sort.key) b.setAttribute('aria-sort', state.sort.dir === 1 ? 'ascending' : 'descending');
-    else b.removeAttribute('aria-sort');
-  });
+  if (!list.length) { $('#list').innerHTML = '<p class="empty">No formats match your search.</p>'; return; }
+  $('#list').innerHTML = GROUP_ORDER.map(g => {
+    const items = list.filter(f => f.group === g);
+    return items.length
+      ? `<h2 class="group-head">${GROUP_LABEL[g]}<span>${items.length}</span></h2>${items.map(f => itemHtml(f, running)).join('')}`
+      : '';
+  }).join('');
 }
 
 function showDetail(id) {
   const f = state.data.formats[id];
   const p = f.profile && state.data.profiles.find(x => x.name === f.profile);
   $('#d-title').textContent = f.name;
+  const yes = /^yes/i.test(f.s5000);
   const kv = [
-    ['Site', f.site], ['Type', GROUP_LABEL[f.group]], ['Number', f.number], ['Pool', f.pool],
-    ['Tracks', f.tracks != null ? nf.format(f.tracks) : ''], ['s5000', f.s5000],
-    ['Update cycle', f.cycle + (f.cycleNote ? ' (+ weekly main songs)' : '')],
-    ['Date', f.date ? new Date(f.date).toLocaleDateString('en-GB') : ''], ['Notes', f.notes]
+    ['Number', f.number], ['Pool', f.pool], ['Titles', f.tracks != null ? nf.format(f.tracks) : ''],
+    ['Update', f.cycle + (f.cycleNote ? ' (+ weekly main songs)' : '')], ['s5000', f.s5000],
+    ['Date', f.date ? new Date(f.date).toLocaleDateString('en-GB') : '']
   ].filter(([, v]) => v);
   $('#d-body').innerHTML = `
+    <div class="tags"><span class="tag">${esc(GROUP_LABEL[f.group])}</span><span class="tag">${esc(f.site)}</span>${yes ? '<span class="tag yes">s5000</span>' : ''}</div>
+    <button class="btn" data-play="${f.id}" type="button">▶ Play sample</button>
     <dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    ${p ? `<h3>Profile: ${esc(p.name)}</h3>
+    ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ''}
+    ${p ? `<h3>Profile · ${esc(p.name)}</h3>
       <p>${esc(p.description)}</p>
       <dl class="kv">
         <dt>Artists</dt><dd>${p.artists.map(esc).join(', ')}</dd>
         <dt>Sector</dt><dd>${esc(p.sector)}</dd>
         <dt>Target group</dt><dd>${esc(p.target)}</dd>
-      </dl>` : ''}
-    <div class="btn-row"><button class="btn" data-play="${f.id}" type="button">▶ Play sample</button></div>`;
+      </dl>` : ''}`;
   $('#detail').showModal();
 }
 
@@ -354,16 +351,18 @@ function renderProfiles() {
   });
   $('#profiles').innerHTML = list.map(p => {
     const linked = state.data.formats.filter(f => f.profile === p.name);
-    return `<article class="card">
-      <h3>${esc(p.name)} <span class="tag">${p.kind === 'main' ? 'Main format' : 'Sub format'}</span></h3>
-      <p>${esc(p.description)}</p>
-      <dl class="kv">
-        <dt>Artists</dt><dd>${p.artists.map(esc).join(', ')}</dd>
-        <dt>Sector</dt><dd>${esc(p.sector)}</dd>
-        <dt>Target group</dt><dd>${esc(p.target)}</dd>
-      </dl>
-      ${linked.length ? `<div class="chips">${linked.map(f => `<button class="chip" data-goto="${esc(f.name)}" type="button">${esc(f.name)} · ${esc(f.site)}</button>`).join('')}</div>` : ''}
-    </article>`;
+    return `<details class="prof">
+      <summary>${esc(p.name)} <span class="tag">${p.kind === 'main' ? 'Main' : 'Sub'}</span></summary>
+      <div class="body">
+        <p>${esc(p.description)}</p>
+        <dl class="kv">
+          <dt>Artists</dt><dd>${p.artists.map(esc).join(', ')}</dd>
+          <dt>Sector</dt><dd>${esc(p.sector)}</dd>
+          <dt>Target group</dt><dd>${esc(p.target)}</dd>
+        </dl>
+        ${linked.length ? `<div class="chips">${linked.map(f => `<button class="chip" data-goto="${esc(f.name)}" type="button">${esc(f.name)} · ${esc(f.site)}</button>`).join('')}</div>` : ''}
+      </div>
+    </details>`;
   }).join('') || '<p class="empty">No profiles match your search.</p>';
 }
 
@@ -414,22 +413,23 @@ function renderCalc() {
   $('#calc').innerHTML = CALC.types.map(t => {
     const s = calcState[t.id], c = calcFormat(t, s, r);
     return `<section class="calc">
-      <header><h3>${esc(t.title)}</h3><small>${esc(t.sub)}</small></header>
+      <h3>${esc(t.title)}</h3>
+      <p class="sub">${esc(t.sub)}</p>
       <div class="ctrl">
-        <label>Number of titles
+        <label>Titles
           <select data-n="${esc(t.id)}">${CALC.counts.map(v => `<option ${v === s.n ? 'selected' : ''}>${v}</option>`).join('')}</select>
         </label>
-        <label class="check"><input type="checkbox" data-pool="${esc(t.id)}" ${s.pool ? 'checked' : ''}> Use existing title pool</label>
+        <label class="check"><span>Use existing title pool</span><input type="checkbox" data-pool="${esc(t.id)}" ${s.pool ? 'checked' : ''}></label>
       </div>
-      <table>
-        <thead><tr><th>Pos.</th><th>Process</th><th class="r">Hrs.</th><th class="r">Total</th></tr></thead>
-        <tbody>
-          ${c.rows.map(x => `<tr><td>${x.pos}</td><td>${esc(x.name)}</td><td class="r">${x.h == null ? '' : hrs.format(x.h)}</td><td class="r">${eur.format(x.total)}</td></tr>`).join('')}
-          <tr class="sum"><td></td><td>Total scheduled format</td><td></td><td class="r">${eur.format(c.scheduled)}</td></tr>
-          <tr class="sub"><td></td><td>Total random format (without Pos. 4)</td><td></td><td class="r">${eur.format(c.random)}</td></tr>
-        </tbody>
-      </table>
-      <div class="update"><span>Regular update with ${r.upd} titles p.m.</span><span>${eur.format(c.upd)} p.m.</span></div>
+      <div class="total"><span>Scheduled</span><strong>${eur.format(c.scheduled)}</strong></div>
+      <div class="total random"><span>Random</span><strong>${eur.format(c.random)}</strong></div>
+      <details class="steps" data-id="${esc(t.id)}" ${s.open ? 'open' : ''}>
+        <summary>Show calculation</summary>
+        <table><tbody>
+          ${c.rows.map(x => `<tr><td>${x.pos}. ${esc(x.name)}</td><td class="r">${x.h == null ? '' : hrs.format(x.h) + ' h'}</td><td class="r">${eur.format(x.total)}</td></tr>`).join('')}
+        </tbody></table>
+      </details>
+      <div class="update"><span>Update, ${r.upd} titles p.m.</span><strong>${eur.format(c.upd)}</strong></div>
     </section>`;
   }).join('');
 }
@@ -442,28 +442,33 @@ function bind() {
   window.addEventListener('hashchange', route);
 
   $('#q').addEventListener('input', e => { state.filters.q = e.target.value; renderFormats(); });
-  $('#f-site').addEventListener('change', e => { state.filters.site = e.target.value; renderFormats(); });
-  $('#f-group').addEventListener('change', e => { state.filters.group = e.target.value; renderFormats(); });
-  $('#f-s5000').addEventListener('change', e => { state.filters.s5000 = e.target.checked; renderFormats(); });
   $('#pq').addEventListener('input', e => { state.pq = e.target.value; renderProfiles(); });
-
-  document.querySelectorAll('thead button[data-sort]').forEach(b => b.addEventListener('click', () => {
-    const k = b.dataset.sort;
-    state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : 1 };
+  $('#type-chips').addEventListener('click', e => {
+    const b = e.target.closest('[data-group]'); if (!b) return;
+    state.filters.group = b.dataset.group; renderFormats();
+  });
+  $('#site-chips').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if ('s5000' in b.dataset) state.filters.s5000 = !state.filters.s5000;
+    else state.filters.site = b.dataset.site;
     renderFormats();
-  }));
+  });
 
   document.addEventListener('click', e => {
     const play = e.target.closest('[data-play]');
     if (play) { e.stopPropagation(); playFormat(+play.dataset.play); return; }
-    const row = e.target.closest('#rows tr[data-id]');
-    if (row) { showDetail(+row.dataset.id); return; }
+    const item = e.target.closest('.item[data-id]');
+    if (item) { showDetail(+item.dataset.id); return; }
     const go = e.target.closest('[data-goto]');
     if (go) {
       state.filters = { q: go.dataset.goto, site: '', group: '', s5000: false };
-      $('#q').value = go.dataset.goto; $('#f-site').value = ''; $('#f-group').value = ''; $('#f-s5000').checked = false;
+      $('#q').value = go.dataset.goto;
       location.hash = '#formats'; renderFormats();
     }
+  });
+  $('#list').addEventListener('keydown', e => {
+    const item = e.target.closest('.item[data-id]');
+    if (item && e.target === item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showDetail(+item.dataset.id); }
   });
 
   $('#calc').addEventListener('change', e => {
@@ -472,6 +477,10 @@ function bind() {
     if (p) calcState[p].pool = e.target.checked;
     renderCalc();
   });
+  $('#calc').addEventListener('toggle', e => {          // remember which "Show calculation" boxes are open
+    const id = e.target.dataset && e.target.dataset.id;
+    if (id && calcState[id]) calcState[id].open = e.target.open;
+  }, true);
   ['#r-hour', '#r-title', '#r-upd'].forEach(id => $(id).addEventListener('input', renderCalc));
 
   $('#csv').addEventListener('change', async e => {

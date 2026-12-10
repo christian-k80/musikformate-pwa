@@ -16,16 +16,14 @@
 <body class="locked">
   <header class="topbar">
     <div class="topbar-inner">
-      <img class="logo" src="icons/logo.png" alt="P.O.S. The Instore Experience" height="34">
-      <h1>Music Formats</h1>
-      <span id="version" class="version"></span>
-      <button id="lock-btn" class="btn ghost small" type="button" hidden>🔒 Lock</button>
+      <img class="logo" src="icons/logo.png" alt="P.O.S. The Instore Experience" height="30">
+      <nav class="tabs" aria-label="Sections">
+        <a href="#formats" data-tab="formats">Formats</a>
+        <a href="#profiles" data-tab="profiles">Profiles</a>
+        <a href="#calculator" data-tab="calculator">Calculator</a>
+      </nav>
+      <button id="lock-btn" class="btn ghost small" type="button" aria-label="Lock" hidden>🔒<span class="lbl"> Lock</span></button>
     </div>
-    <nav class="tabs" aria-label="Sections">
-      <a href="#formats" data-tab="formats">Formats</a>
-      <a href="#profiles" data-tab="profiles">Profiles</a>
-      <a href="#calculator" data-tab="calculator">Calculator</a>
-    </nav>
   </header>
 
   <!-- LOCK SCREEN -->
@@ -46,74 +44,51 @@
 
     <!-- FORMATS -->
     <section id="view-formats" class="view" hidden>
-      <div class="toolbar">
-        <input id="q" type="search" placeholder="Search name, number, pool, notes …" aria-label="Search formats" autocomplete="off">
-        <select id="f-site" aria-label="Site">
-          <option value="">All sites</option>
-        </select>
-        <select id="f-group" aria-label="Type">
-          <option value="">All types</option>
-          <option value="scheduled">Scheduled</option>
-          <option value="random">Random</option>
-          <option value="fitness">Fitness</option>
-          <option value="seasonal">Seasonal</option>
-          <option value="royalty-free">Royalty-free</option>
-          <option value="ai">AI</option>
-        </select>
-        <label class="check"><input id="f-s5000" type="checkbox"> s5000 only</label>
+      <input id="q" class="search" type="search" placeholder="Search formats" aria-label="Search formats" autocomplete="off">
+      <div id="type-chips" class="chips-row" role="group" aria-label="Type">
+        <button class="pill on" data-group="" type="button">All</button>
+        <button class="pill" data-group="scheduled" type="button">Scheduled</button>
+        <button class="pill" data-group="random" type="button">Random</button>
+        <button class="pill" data-group="fitness" type="button">Fitness</button>
+        <button class="pill" data-group="seasonal" type="button">Seasonal</button>
+        <button class="pill" data-group="royalty-free" type="button">Royalty-free</button>
+        <button class="pill" data-group="ai" type="button">AI</button>
       </div>
-      <p id="count" class="count" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table id="tbl">
-          <thead>
-            <tr>
-              <th class="c-play"><span class="sr">Play</span></th>
-              <th><button data-sort="name">Name</button></th>
-              <th><button data-sort="number">Number</button></th>
-              <th>Pool</th>
-              <th class="num"><button data-sort="tracks">Tracks</button></th>
-              <th>s5000</th>
-              <th>Update cycle</th>
-              <th>Notes</th>
-              <th>Site</th>
-            </tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
+      <div id="site-chips" class="chips-row" role="group" aria-label="Site"></div>
+      <div id="list" class="flist"></div>
       <details class="pools">
         <summary>Pool data</summary>
         <p id="pool-info"></p>
         <div class="btn-row">
           <label class="btn secondary">Import pool CSV<input id="csv" type="file" accept=".csv,text/csv" hidden></label>
-          <button id="csv-reset" class="btn ghost" type="button">Reset to built-in data</button>
+          <button id="csv-reset" class="btn ghost" type="button">Reset</button>
         </div>
-        <p class="hint">Columns: format; notice; pools; format-count; musik-count; delta. Pool and track counts are matched by format number and stored on this device only.</p>
+        <p class="hint">Columns: format; notice; pools; format-count; musik-count; delta. Matched by format number, stored on this device only.</p>
       </details>
     </section>
 
     <!-- PROFILES -->
     <section id="view-profiles" class="view" hidden>
-      <div class="toolbar">
-        <input id="pq" type="search" placeholder="Search profiles, artists, sectors …" aria-label="Search profiles" autocomplete="off">
-      </div>
-      <div id="profiles" class="cards"></div>
+      <input id="pq" class="search" type="search" placeholder="Search profiles, artists, sectors" aria-label="Search profiles" autocomplete="off">
+      <div id="profiles" class="plist"></div>
     </section>
 
     <!-- CALCULATOR -->
     <section id="view-calculator" class="view" hidden>
-      <div class="calc-top">
-        <fieldset class="rates">
-          <legend>Rates (net)</legend>
+      <div id="calc" class="calc-grid"></div>
+      <details class="pools">
+        <summary>Rates</summary>
+        <div class="rates">
           <label>Hourly rate <span class="inp"><input id="r-hour" type="number" min="0" step="1"> €</span></label>
           <label>Price per title <span class="inp"><input id="r-title" type="number" min="0" step="0.01"> €</span></label>
           <label>Monthly update <span class="inp"><input id="r-upd" type="number" min="1" step="1"> titles</span></label>
-        </fieldset>
-      </div>
-      <div id="calc" class="calc-grid"></div>
+        </div>
+      </details>
       <p class="hint" id="calc-hint"></p>
       <p class="hint" id="calc-note"></p>
     </section>
+
+    <p id="version" class="version"></p>
   </main>
 
   <dialog id="detail" aria-labelledby="d-title">
