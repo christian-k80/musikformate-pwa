@@ -1,0 +1,13 @@
+name: Guard (no plaintext data)
+on: [push, pull_request]
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail if internal files are committed
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)data\.json$|\.(mp3|xlsm|xlsx|csv)$|^data/' || true)
+          if [ -n "$bad" ]; then echo "Forbidden files in repository:"; echo "$bad"; exit 1; fi
+          test -f data.enc.json || { echo "data.enc.json missing"; exit 1; }
+          grep -q '"ct"' data.enc.json || { echo "data.enc.json is not an encrypted file"; exit 1; }

@@ -1,0 +1,7 @@
+data/
+*.mp3
+*.xlsm
+*.xlsx
+*.csv
+node_modules/
+.env

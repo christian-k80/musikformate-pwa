@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' https:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>P.O.S. Music Formats</title>
+  <meta name="theme-color" content="#1266b0">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="locked">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <img class="logo" src="icons/logo.png" alt="P.O.S. The Instore Experience" height="34">
+      <h1>Music Formats</h1>
+      <span id="version" class="version"></span>
+      <button id="lock-btn" class="btn ghost small" type="button" hidden>🔒 Lock</button>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#formats" data-tab="formats">Formats</a>
+      <a href="#profiles" data-tab="profiles">Profiles</a>
+      <a href="#calculator" data-tab="calculator">Calculator</a>
+    </nav>
+  </header>
+
+  <!-- LOCK SCREEN -->
+  <section id="lock" class="lock" aria-labelledby="lock-title">
+    <form id="lock-form" class="lock-card" autocomplete="on">
+      <h2 id="lock-title">🔒 Internal area</h2>
+      <p>The data in this app is encrypted. Enter the password to unlock it on this device.</p>
+      <label for="pw">Password</label>
+      <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+      <label class="check"><input id="remember" type="checkbox"> Remember on this device</label>
+      <button id="unlock" class="btn" type="submit">Unlock</button>
+      <p id="lock-msg" class="lock-msg" role="alert" aria-live="assertive"></p>
+      <p class="hint">Remembering stores a non-readable key in this browser only. Do not use it on shared computers.</p>
+    </form>
+  </section>
+
+  <main id="app" tabindex="-1">
+
+    <!-- FORMATS -->
+    <section id="view-formats" class="view" hidden>
+      <div class="toolbar">
+        <input id="q" type="search" placeholder="Search name, number, pool, notes …" aria-label="Search formats" autocomplete="off">
+        <select id="f-site" aria-label="Site">
+          <option value="">All sites</option>
+        </select>
+        <select id="f-group" aria-label="Type">
+          <option value="">All types</option>
+          <option value="scheduled">Scheduled</option>
+          <option value="random">Random</option>
+          <option value="fitness">Fitness</option>
+          <option value="seasonal">Seasonal</option>
+          <option value="royalty-free">Royalty-free</option>
+          <option value="ai">AI</option>
+        </select>
+        <label class="check"><input id="f-s5000" type="checkbox"> s5000 only</label>
+      </div>
+      <p id="count" class="count" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table id="tbl">
+          <thead>
+            <tr>
+              <th class="c-play"><span class="sr">Play</span></th>
+              <th><button data-sort="name">Name</button></th>
+              <th><button data-sort="number">Number</button></th>
+              <th>Pool</th>
+              <th class="num"><button data-sort="tracks">Tracks</button></th>
+              <th>s5000</th>
+              <th>Update cycle</th>
+              <th>Notes</th>
+              <th>Site</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <details class="pools">
+        <summary>Pool data</summary>
+        <p id="pool-info"></p>
+        <div class="btn-row">
+          <label class="btn secondary">Import pool CSV<input id="csv" type="file" accept=".csv,text/csv" hidden></label>
+          <button id="csv-reset" class="btn ghost" type="button">Reset to built-in data</button>
+        </div>
+        <p class="hint">Columns: format; notice; pools; format-count; musik-count; delta. Pool and track counts are matched by format number and stored on this device only.</p>
+      </details>
+    </section>
+
+    <!-- PROFILES -->
+    <section id="view-profiles" class="view" hidden>
+      <div class="toolbar">
+        <input id="pq" type="search" placeholder="Search profiles, artists, sectors …" aria-label="Search profiles" autocomplete="off">
+      </div>
+      <div id="profiles" class="cards"></div>
+    </section>
+
+    <!-- CALCULATOR -->
+    <section id="view-calculator" class="view" hidden>
+      <div class="calc-top">
+        <fieldset class="rates">
+          <legend>Rates (net)</legend>
+          <label>Hourly rate <span class="inp"><input id="r-hour" type="number" min="0" step="1"> €</span></label>
+          <label>Price per title <span class="inp"><input id="r-title" type="number" min="0" step="0.01"> €</span></label>
+          <label>Monthly update <span class="inp"><input id="r-upd" type="number" min="1" step="1"> titles</span></label>
+        </fieldset>
+      </div>
+      <div id="calc" class="calc-grid"></div>
+      <p class="hint" id="calc-hint"></p>
+      <p class="hint" id="calc-note"></p>
+    </section>
+  </main>
+
+  <dialog id="detail" aria-labelledby="d-title">
+    <form method="dialog" class="d-head">
+      <h2 id="d-title"></h2>
+      <button class="icon-btn" aria-label="Close">✕</button>
+    </form>
+    <div id="d-body"></div>
+  </dialog>
+
+  <dialog id="msg" aria-labelledby="m-title">
+    <form method="dialog">
+      <h2 id="m-title">Oops …</h2>
+      <div id="m-body"></div>
+      <div class="btn-row"><button class="btn">OK</button></div>
+    </form>
+  </dialog>
+
+  <aside id="player" class="player" hidden aria-label="Sample player">
+    <button id="p-toggle" class="p-btn" aria-label="Play / pause">▶</button>
+    <button id="p-stop" class="p-btn" aria-label="Stop">■</button>
+    <div class="p-info">
+      <strong id="p-title"></strong>
+      <small id="p-meta"></small>
+      <input id="p-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position">
+    </div>
+    <span id="p-time" class="p-time">0:00</span>
+  </aside>
+
+  <audio id="audio" preload="none"></audio>
+  <script src="app.js"></script>
+</body>
+</html>
