@@ -516,7 +516,17 @@ function bind() {
 (async function init() {
   $('#lock-form').addEventListener('submit', onUnlock);
   $('#lock-btn').addEventListener('click', lockNow);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
+    // look for a new app version on every start (browsers only check every ~24 h on their own)
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;                       // first installation: nothing to refresh
+      if (!state.data) { location.reload(); return; }   // still locked: reload straight away
+      $('#version').innerHTML = 'A new version is available. <button class="chip" id="reload-app" type="button">Reload now</button>';
+    });
+    document.addEventListener('click', e => { if (e.target.id === 'reload-app') location.reload(); });
+  }
 
   if (!window.crypto || !crypto.subtle) {
     $('#lock-msg').textContent = 'This browser cannot decrypt the data (secure connection / HTTPS required).';
