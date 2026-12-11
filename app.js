@@ -27,6 +27,7 @@ const state = {
   data: null,
   filters: { q: '', site: '', group: '', s5000: false },
   playing: null,
+  collapsed: new Set(),     // cards the user has folded
   pq: '',
   bound: false
 };
@@ -197,10 +198,6 @@ function visibleFormats() {
 }
 
 function renderChips() {
-  document.querySelectorAll('#type-chips .pill').forEach(b => {
-    const on = b.dataset.group === state.filters.group;
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-  });
   const sites = [...new Set(state.data.formats.map(f => f.site))];
   $('#site-chips').innerHTML = ['', ...sites].map(v => {
     const on = state.filters.site === v;
@@ -218,18 +215,36 @@ function itemHtml(f, running) {
   </div>`;
 }
 
+const CARD_TITLE = {
+  scheduled: 'Scheduled formats', random: 'Random formats', fitness: 'Fitness formats',
+  'royalty-free': 'Royalty-free formats', ai: 'AI formats', seasonal: 'Seasonal formats'
+};
+// same arrangement as the Excel sheet: left column / right column
+const COLUMNS = [['scheduled', 'fitness'], ['random', 'royalty-free', 'ai', 'seasonal']];
+
+function cardHtml(g, items, running) {
+  return `<details class="fcard" data-group="${g}" ${state.collapsed.has(g) ? '' : 'open'}>
+    <summary><span class="fc-title">${CARD_TITLE[g]}</span><span class="fc-count">${items.length}</span></summary>
+    <div class="fbody">${items.map(f => itemHtml(f, running)).join('')}</div>
+  </details>`;
+}
+
 function renderFormats() {
   if (!state.data) return;
   renderChips();
   const list = visibleFormats();
   const running = !$('#audio').paused;
+  const tops = {};                                   // keep scroll position inside the cards
+  document.querySelectorAll('.fcard').forEach(c => { tops[c.dataset.group] = c.querySelector('.fbody').scrollTop; });
   if (!list.length) { $('#list').innerHTML = '<p class="empty">No formats match your search.</p>'; return; }
-  $('#list').innerHTML = GROUP_ORDER.map(g => {
-    const items = list.filter(f => f.group === g);
-    return items.length
-      ? `<h2 class="group-head">${GROUP_LABEL[g]}<span>${items.length}</span></h2>${items.map(f => itemHtml(f, running)).join('')}`
-      : '';
+  $('#list').innerHTML = COLUMNS.map(col => {
+    const cards = col.map(g => {
+      const items = list.filter(f => f.group === g);
+      return items.length ? cardHtml(g, items, running) : '';
+    }).join('');
+    return cards ? `<div class="col">${cards}</div>` : '';
   }).join('');
+  document.querySelectorAll('.fcard').forEach(c => { if (tops[c.dataset.group]) c.querySelector('.fbody').scrollTop = tops[c.dataset.group]; });
 }
 
 function showDetail(id) {
@@ -443,10 +458,11 @@ function bind() {
 
   $('#q').addEventListener('input', e => { state.filters.q = e.target.value; renderFormats(); });
   $('#pq').addEventListener('input', e => { state.pq = e.target.value; renderProfiles(); });
-  $('#type-chips').addEventListener('click', e => {
-    const b = e.target.closest('[data-group]'); if (!b) return;
-    state.filters.group = b.dataset.group; renderFormats();
-  });
+  $('#list').addEventListener('toggle', e => {           // remember folded cards
+    const g = e.target.dataset && e.target.dataset.group;
+    if (!g) return;
+    if (e.target.open) state.collapsed.delete(g); else state.collapsed.add(g);
+  }, true);
   $('#site-chips').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if ('s5000' in b.dataset) state.filters.s5000 = !state.filters.s5000;
