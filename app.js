@@ -29,6 +29,7 @@ const state = {
   playing: null,
   collapsed: new Set(),     // cards the user has folded
   clockId: null,
+  clockEdits: {},
   pq: '',
   bound: false
 };
@@ -120,7 +121,7 @@ function startApp(data) {
   $('#lock').hidden = true;
   $('#lock-btn').hidden = false;
   if (!state.bound) { bind(); state.bound = true; }
-  renderFormats(); renderClocks(); renderProfiles(); renderCalc(); route();
+  state.clockEdits = loadClockEdits(); renderFormats(); renderClocks(); renderProfiles(); renderCalc(); route();
 }
 
 /* ============================================================
@@ -377,58 +378,87 @@ function colorize(root) {   // colours are applied through the CSS object model 
   root.querySelectorAll('[data-w]').forEach(el => el.style.setProperty('--w', el.dataset.w + '%'));
 }
 
-function clockList(title, labels, quarters) {
-  const colors = state.data.clockColors;
+const CLOCK_KEY = 'posmf.clocks.v1';   // local edits of the position tables (this device only)
+const loadClockEdits = () => { try { return JSON.parse(localStorage.getItem(CLOCK_KEY)) || {}; } catch { return {}; } };
+const saveClockEdits = () => { try { localStorage.setItem(CLOCK_KEY, JSON.stringify(state.clockEdits)); } catch { /* storage unavailable */ } };
+
+function clockLists(c) {   // working copy: the user's edits, otherwise the original positions
+  const e = state.clockEdits[c.id];
+  const ok = (arr, orig) => Array.isArray(arr) && arr.length === orig.length && arr.every(x => c.categories.includes(x));
+  return { c1: e && ok(e.c1, c.clock1) ? e.c1 : c.clock1.slice(), c2: e && ok(e.c2, c.clock2) ? e.c2 : c.clock2.slice() };
+}
+
+function clockList(title, key, labels, editable) {
+  const colors = state.data.clockColors, c = currentClock();
   return `<section class="fcard static">
     <div class="fc-head"><span class="fc-title">${esc(title)}</span><span class="fc-count">${labels.length}</span></div>
     <ol class="poslist">
-      ${labels.map((l, i) => `<li><span class="pn">${i + 1}</span><span class="cat" data-color="${colors[catCode(l)] || '#888888'}">${esc(l)}</span>${quarters && quarters[i + 1] ? `<span class="qh" title="Quarter hour">${esc(quarters[i + 1])}</span>` : ''}</li>`).join('')}
+      ${labels.map((l, i) => `<li><span class="pn">${i + 1}</span>${editable
+        ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${colors[catCode(l)] || '#888888'}" aria-label="${esc(title)} position ${i + 1}">${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        : `<span class="cat" data-color="${colors[catCode(l)] || '#888888'}">${esc(l)}</span>`}</li>`).join('')}
     </ol>
   </section>`;
+}
+
+const currentClock = () => (state.data.clocks || []).find(x => x.id === state.clockId) || state.data.clocks[0];
+
+function rotationHtml(c) {
+  const colors = state.data.clockColors, { c1, c2 } = clockLists(c);
+  const n1 = c1.length, n2 = c2.length;
+  const rows = c.categories.map(label => {
+    const a = c1.filter(x => x === label).length, b = c2.filter(x => x === label).length;
+    const cell = (v, n) => `<td class="rc"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${colors[catCode(label)] || '#888888'}" data-w="${(v / n * 100).toFixed(2)}"></i></span></td>`;
+    return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
+  }).join('');
+  return `<div class="fc-head"><span class="fc-title">Rotation</span>${state.clockEdits[c.id] ? '<button type="button" class="pill" id="clock-reset">Reset to original</button>' : ''}</div>
+      <table class="rot">
+        <thead><tr><th>Category</th><th>Clock 1</th><th>Clock 2</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr><td>Total</td><td class="rc"><span class="rn">${n1}</span><span class="rp">100 %</span></td><td class="rc"><span class="rn">${n2}</span><span class="rp">100 %</span></td></tr></tfoot>
+      </table>`;
 }
 
 function renderClocks() {
   const clocks = state.data.clocks || [];
   if (!clocks.length) return;
-  const c = clocks.find(x => x.id === state.clockId) || clocks[0];
+  const c = currentClock();
   state.clockId = c.id;
   $('#clock-chips').innerHTML = clocks.map(x =>
     `<button class="pill ${x.id === c.id ? 'on' : ''}" data-clock="${esc(x.id)}" aria-pressed="${x.id === c.id}" type="button">${esc(x.name)}</button>`).join('');
-
-  const colors = state.data.clockColors;
-  const n1 = c.clock1.length, n2 = c.clock2.length;
-  const rows = c.categories.map(label => {
-    const a = c.clock1.filter(x => x === label).length, b = c.clock2.filter(x => x === label).length;
-    const cell = (v, n) => `<td class="rc"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${colors[catCode(label)] || '#888888'}" data-w="${(v / n * 100).toFixed(2)}"></i></span></td>`;
-    return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
-  }).join('');
+  const { c1, c2 } = clockLists(c);
 
   $('#clock-body').innerHTML = `
     <header class="clock-head">
       <h2>${esc(c.name)}</h2>
       <p>${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
     </header>
-    <section class="fcard static">
-      <div class="fc-head"><span class="fc-title">Rotation</span></div>
-      <table class="rot">
-        <thead><tr><th>Category</th><th>Clock 1</th><th>Clock 2</th></tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr><td>Total</td><td class="rc"><span class="rn">${n1}</span><span class="rp">100 %</span></td><td class="rc"><span class="rn">${n2}</span><span class="rp">100 %</span></td></tr></tfoot>
-      </table>
-    </section>
+    <section class="fcard static" id="rot-card">${rotationHtml(c)}</section>
+    <p class="hint">Tip: change any position with its drop-down – the percentages update automatically. Changes stay on this device.</p>
     <div class="clock-grid">
-      ${clockList('Clock 1', c.clock1)}
-      ${clockList('Clock 2', c.clock2, c.quarters)}
+      ${clockList('Clock 1', 'c1', c1, true)}
+      ${clockList('Clock 2', 'c2', c2, true)}
     </div>
     ${c.alt ? `<details class="pools alt">
       <summary>Alternative position tables</summary>
       <p class="hint">The sheet holds a second, unlabelled pair of position tables for this clock. They are not used for the rotation figures above.</p>
       <div class="clock-grid">
-        ${clockList('Clock 1 (alternative)', c.alt.clock1)}
-        ${clockList('Clock 2 (alternative)', c.alt.clock2, c.alt.quarters)}
+        ${clockList('Clock 1 (alternative)', 'a1', c.alt.clock1, false)}
+        ${clockList('Clock 2 (alternative)', 'a2', c.alt.clock2, false)}
       </div>
     </details>` : ''}`;
   colorize($('#clock-body'));
+}
+
+function onClockEdit(sel) {
+  const c = currentClock(), cur = clockLists(c);
+  cur[sel.dataset.list][+sel.dataset.i] = sel.value;
+  const same = cur.c1.join('|') === c.clock1.join('|') && cur.c2.join('|') === c.clock2.join('|');
+  if (same) delete state.clockEdits[c.id]; else state.clockEdits[c.id] = cur;
+  saveClockEdits();
+  sel.dataset.color = state.data.clockColors[catCode(sel.value)] || '#888888';
+  sel.classList.remove('dark-ink');
+  $('#rot-card').innerHTML = rotationHtml(c);
+  colorize($('#rot-card')); colorize(sel.parentElement);
 }
 
 /* ============================================================
@@ -562,6 +592,11 @@ function bind() {
   $('#clock-chips').addEventListener('click', e => {
     const b = e.target.closest('[data-clock]'); if (!b) return;
     state.clockId = b.dataset.clock; renderClocks();
+  });
+  $('#clock-body').addEventListener('change', e => { if (e.target.matches('select.cat')) onClockEdit(e.target); });
+  $('#clock-body').addEventListener('click', e => {
+    if (!e.target.closest('#clock-reset')) return;
+    delete state.clockEdits[state.clockId]; saveClockEdits(); renderClocks();
   });
   $('#list').addEventListener('keydown', e => {
     const item = e.target.closest('.item[data-id]');

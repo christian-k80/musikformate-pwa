@@ -275,3 +275,8 @@ details.alt { margin-top: 26px; }
   .rp { display: block; }
   .rn { margin-right: 4px; }
 }
+
+select.cat { appearance: auto; border: 0; font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; width: 100%; }
+select.cat option { background: #fff; color: #1b1b1b; }
+.fcard.static .fc-head #clock-reset { margin-left: auto; }
+#rot-card .fc-head { justify-content: space-between; }
