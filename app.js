@@ -397,6 +397,7 @@ function clockList(title, key, labels, editable) {
         ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${colors[catCode(l)] || '#888888'}" aria-label="${esc(title)} position ${i + 1}">${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
         : `<span class="cat" data-color="${colors[catCode(l)] || '#888888'}">${esc(l)}</span>`}</li>`).join('')}
     </ol>
+    ${editable ? `<div class="pies" data-pie="${key}">${pieSvg(title, labels, c)}</div>` : ''}
   </section>`;
 }
 
@@ -426,7 +427,6 @@ function rotationHtml(c) {
     return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
   }).join('');
   return `<div class="fc-head"><span class="fc-title">Rotation</span>${state.clockEdits[c.id] ? '<button type="button" class="pill" id="clock-reset">Reset to original</button>' : ''}</div>
-      <div class="pies">${pieSvg('Clock 1', c1, c)}${pieSvg('Clock 2', c2, c)}</div>
       <table class="rot">
         <thead><tr><th>Category</th><th>Clock 1</th><th>Clock 2</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -474,6 +474,8 @@ function onClockEdit(sel) {
   sel.dataset.color = state.data.clockColors[catCode(sel.value)] || '#888888';
   sel.classList.remove('dark-ink');
   $('#rot-card').innerHTML = rotationHtml(c);
+  const t = { c1: 'Clock 1', c2: 'Clock 2' };
+  for (const k of ['c1', 'c2']) $(`#clock-body [data-pie="${k}"]`).innerHTML = pieSvg(t[k], cur[k], c);
   colorize($('#rot-card')); colorize(sel.parentElement);
 }
 

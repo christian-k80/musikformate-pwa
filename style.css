@@ -287,3 +287,5 @@ select.cat option { background: #fff; color: #1b1b1b; }
 .pie figcaption { margin-top: 4px; font-weight: 600; color: var(--muted); font-size: .9rem; }
 .pie-n { font-size: 14px; font-weight: 700; fill: currentColor; }
 @media (max-width: 560px) { .pies { gap: 12px; } .pie svg { width: 150px; height: 150px; } }
+
+.fcard .pies { border-top: 1px solid var(--border); padding: 16px 12px 14px; margin-top: 4px; }
