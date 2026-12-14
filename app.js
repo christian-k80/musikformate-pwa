@@ -402,6 +402,21 @@ function clockList(title, key, labels, editable) {
 
 const currentClock = () => (state.data.clocks || []).find(x => x.id === state.clockId) || state.data.clocks[0];
 
+function pieSvg(title, list, c) {   // donut chart; fill is a presentation attribute, so it is allowed by the CSP
+  const colors = state.data.clockColors, n = list.length, R = 50, r = 28, cx = 60, cy = 60;
+  const pt = (ang, rad) => `${(cx + rad * Math.sin(ang)).toFixed(3)} ${(cy - rad * Math.cos(ang)).toFixed(3)}`;
+  let ang = 0, out = '';
+  for (const label of c.categories) {
+    const v = list.filter(x => x === label).length; if (!v) continue;
+    const fill = colors[catCode(label)] || '#888888', tip = `<title>${esc(label)}: ${v} (${pct1.format(v / n * 100)} %)</title>`;
+    if (v === n) { out += `<path fill-rule="evenodd" fill="${fill}" d="M${cx} ${cy - R}A${R} ${R} 0 1 1 ${cx} ${cy + R}A${R} ${R} 0 1 1 ${cx} ${cy - R}ZM${cx} ${cy - r}A${r} ${r} 0 1 0 ${cx} ${cy + r}A${r} ${r} 0 1 0 ${cx} ${cy - r}Z">${tip}</path>`; break; }
+    const end = ang + v / n * 2 * Math.PI, big = end - ang > Math.PI ? 1 : 0;
+    out += `<path fill="${fill}" stroke="var(--surface, #fff)" stroke-width="1" d="M${pt(ang, R)}A${R} ${R} 0 ${big} 1 ${pt(end, R)}L${pt(end, r)}A${r} ${r} 0 ${big} 0 ${pt(ang, r)}Z">${tip}</path>`;
+    ang = end;
+  }
+  return `<figure class="pie"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(title)} rotation">${out}<text x="60" y="64" text-anchor="middle" class="pie-n">${n}</text></svg><figcaption>${esc(title)}</figcaption></figure>`;
+}
+
 function rotationHtml(c) {
   const colors = state.data.clockColors, { c1, c2 } = clockLists(c);
   const n1 = c1.length, n2 = c2.length;
@@ -411,6 +426,7 @@ function rotationHtml(c) {
     return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
   }).join('');
   return `<div class="fc-head"><span class="fc-title">Rotation</span>${state.clockEdits[c.id] ? '<button type="button" class="pill" id="clock-reset">Reset to original</button>' : ''}</div>
+      <div class="pies">${pieSvg('Clock 1', c1, c)}${pieSvg('Clock 2', c2, c)}</div>
       <table class="rot">
         <thead><tr><th>Category</th><th>Clock 1</th><th>Clock 2</th></tr></thead>
         <tbody>${rows}</tbody>
