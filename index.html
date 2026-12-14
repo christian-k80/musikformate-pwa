@@ -19,6 +19,7 @@
       <img class="logo" src="icons/logo.png" alt="P.O.S. The Instore Experience" height="30">
       <nav class="tabs" aria-label="Sections">
         <a href="#formats" data-tab="formats">Formats</a>
+        <a href="#clocks" data-tab="clocks"><span class="long">Broadcast Clock</span><span class="short">Clocks</span></a>
         <a href="#profiles" data-tab="profiles">Profiles</a>
         <a href="#calculator" data-tab="calculator">Calculator</a>
       </nav>
@@ -56,6 +57,12 @@
         </div>
         <p class="hint">Columns: format; notice; pools; format-count; musik-count; delta. Matched by format number, stored on this device only.</p>
       </details>
+    </section>
+
+    <!-- BROADCAST CLOCK -->
+    <section id="view-clocks" class="view" hidden>
+      <div id="clock-chips" class="chips-row" role="group" aria-label="Clock"></div>
+      <div id="clock-body"></div>
     </section>
 
     <!-- PROFILES -->

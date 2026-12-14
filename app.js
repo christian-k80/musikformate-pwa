@@ -28,6 +28,7 @@ const state = {
   filters: { q: '', site: '', group: '', s5000: false },
   playing: null,
   collapsed: new Set(),     // cards the user has folded
+  clockId: null,
   pq: '',
   bound: false
 };
@@ -119,7 +120,7 @@ function startApp(data) {
   $('#lock').hidden = true;
   $('#lock-btn').hidden = false;
   if (!state.bound) { bind(); state.bound = true; }
-  renderFormats(); renderProfiles(); renderCalc(); route();
+  renderFormats(); renderClocks(); renderProfiles(); renderCalc(); route();
 }
 
 /* ============================================================
@@ -165,7 +166,8 @@ async function importCsv(file) {
    Routing
    ============================================================ */
 
-const TABS = ['formats', 'profiles', 'calculator'];
+const TABS = ['formats', 'clocks', 'profiles', 'calculator'];
+const TAB_TITLE = { formats: 'Formats', clocks: 'Broadcast Clock', profiles: 'Profiles', calculator: 'Calculator' };
 function route() {
   const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'formats';
   TABS.forEach(t => {
@@ -173,7 +175,7 @@ function route() {
     const a = $(`.tabs a[data-tab="${t}"]`);
     if (t === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  document.title = `${tab[0].toUpperCase() + tab.slice(1)} – P.O.S. Music Formats`;
+  document.title = `${TAB_TITLE[tab]} – P.O.S. Music Formats`;
 }
 
 /* ============================================================
@@ -197,9 +199,11 @@ function visibleFormats() {
   }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { numeric: true, sensitivity: 'base' }) || a.id - b.id);
 }
 
+const multiSite = () => new Set(state.data.formats.map(f => f.site)).size > 1;
+
 function renderChips() {
   const sites = [...new Set(state.data.formats.map(f => f.site))];
-  $('#site-chips').innerHTML = ['', ...sites].map(v => {
+  $('#site-chips').innerHTML = (sites.length > 1 ? ['', ...sites] : []).map(v => {
     const on = state.filters.site === v;
     return `<button class="pill ${on ? 'on' : ''}" data-site="${esc(v)}" aria-pressed="${on}" type="button">${v ? esc(v) : 'All sites'}</button>`;
   }).join('') + `<button class="pill ${state.filters.s5000 ? 'on' : ''}" data-s5000="1" aria-pressed="${state.filters.s5000}" type="button">s5000</button>`;
@@ -207,7 +211,7 @@ function renderChips() {
 
 function itemHtml(f, running) {
   const playing = state.playing && state.playing.id === f.id;
-  const sub = [f.number ? '#' + f.number : '', f.pool, f.site].filter(Boolean).map(esc).join(' · ');
+  const sub = [f.number ? '#' + f.number : '', f.pool, multiSite() ? f.site : ''].filter(Boolean).map(esc).join(' · ');
   return `<div class="item ${playing ? 'playing' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-label="${esc(f.name)}, details">
     <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? '❚❚' : '▶'}</button>
     <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}</div></div>
@@ -258,7 +262,7 @@ function showDetail(id) {
     ['Date', f.date ? new Date(f.date).toLocaleDateString('en-GB') : '']
   ].filter(([, v]) => v);
   $('#d-body').innerHTML = `
-    <div class="tags"><span class="tag">${esc(GROUP_LABEL[f.group])}</span><span class="tag">${esc(f.site)}</span>${yes ? '<span class="tag yes">s5000</span>' : ''}</div>
+    <div class="tags"><span class="tag">${esc(GROUP_LABEL[f.group])}</span>${multiSite() ? `<span class="tag">${esc(f.site)}</span>` : ''}${yes ? '<span class="tag yes">s5000</span>' : ''}</div>
     <button class="btn" data-play="${f.id}" type="button">▶ Play sample</button>
     <dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ''}
@@ -353,6 +357,79 @@ $('#p-seek').addEventListener('input', e => {
 });
 $('#p-toggle').addEventListener('click', () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
 $('#p-stop').addEventListener('click', stopPlayer);
+
+/* ============================================================
+   Broadcast Clock (sheet "broadcast clock")
+   Rotation counts and shares are derived from the two position
+   tables of each clock (same logic as the Excel COUNTIF formulas).
+   ============================================================ */
+
+const catCode = label => String(label).split(' - ')[0].trim();
+const pct1 = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function colorize(root) {   // colours are applied through the CSS object model (inline style attributes are blocked by the CSP)
+  root.querySelectorAll('[data-color]').forEach(el => {
+    const hex = el.dataset.color;
+    el.style.setProperty('--c', hex);
+    const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    if ((0.299 * r + 0.587 * g + 0.114 * b) > 150) el.classList.add('dark-ink');
+  });
+  root.querySelectorAll('[data-w]').forEach(el => el.style.setProperty('--w', el.dataset.w + '%'));
+}
+
+function clockList(title, labels, quarters) {
+  const colors = state.data.clockColors;
+  return `<section class="fcard static">
+    <div class="fc-head"><span class="fc-title">${esc(title)}</span><span class="fc-count">${labels.length}</span></div>
+    <ol class="poslist">
+      ${labels.map((l, i) => `<li><span class="pn">${i + 1}</span><span class="cat" data-color="${colors[catCode(l)] || '#888888'}">${esc(l)}</span>${quarters && quarters[i + 1] ? `<span class="qh" title="Quarter hour">${esc(quarters[i + 1])}</span>` : ''}</li>`).join('')}
+    </ol>
+  </section>`;
+}
+
+function renderClocks() {
+  const clocks = state.data.clocks || [];
+  if (!clocks.length) return;
+  const c = clocks.find(x => x.id === state.clockId) || clocks[0];
+  state.clockId = c.id;
+  $('#clock-chips').innerHTML = clocks.map(x =>
+    `<button class="pill ${x.id === c.id ? 'on' : ''}" data-clock="${esc(x.id)}" aria-pressed="${x.id === c.id}" type="button">${esc(x.name)}</button>`).join('');
+
+  const colors = state.data.clockColors;
+  const n1 = c.clock1.length, n2 = c.clock2.length;
+  const rows = c.categories.map(label => {
+    const a = c.clock1.filter(x => x === label).length, b = c.clock2.filter(x => x === label).length;
+    const cell = (v, n) => `<td class="rc"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${colors[catCode(label)] || '#888888'}" data-w="${(v / n * 100).toFixed(2)}"></i></span></td>`;
+    return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
+  }).join('');
+
+  $('#clock-body').innerHTML = `
+    <header class="clock-head">
+      <h2>${esc(c.name)}</h2>
+      <p>${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
+    </header>
+    <section class="fcard static">
+      <div class="fc-head"><span class="fc-title">Rotation</span></div>
+      <table class="rot">
+        <thead><tr><th>Category</th><th>Clock 1</th><th>Clock 2</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr><td>Total</td><td class="rc"><span class="rn">${n1}</span><span class="rp">100 %</span></td><td class="rc"><span class="rn">${n2}</span><span class="rp">100 %</span></td></tr></tfoot>
+      </table>
+    </section>
+    <div class="clock-grid">
+      ${clockList('Clock 1', c.clock1)}
+      ${clockList('Clock 2', c.clock2, c.quarters)}
+    </div>
+    ${c.alt ? `<details class="pools alt">
+      <summary>Alternative position tables</summary>
+      <p class="hint">The sheet holds a second, unlabelled pair of position tables for this clock. They are not used for the rotation figures above.</p>
+      <div class="clock-grid">
+        ${clockList('Clock 1 (alternative)', c.alt.clock1)}
+        ${clockList('Clock 2 (alternative)', c.alt.clock2, c.alt.quarters)}
+      </div>
+    </details>` : ''}`;
+  colorize($('#clock-body'));
+}
 
 /* ============================================================
    Profiles
@@ -481,6 +558,10 @@ function bind() {
       $('#q').value = go.dataset.goto;
       location.hash = '#formats'; renderFormats();
     }
+  });
+  $('#clock-chips').addEventListener('click', e => {
+    const b = e.target.closest('[data-clock]'); if (!b) return;
+    state.clockId = b.dataset.clock; renderClocks();
   });
   $('#list').addEventListener('keydown', e => {
     const item = e.target.closest('.item[data-id]');
