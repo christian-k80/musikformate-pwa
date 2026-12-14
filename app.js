@@ -397,25 +397,21 @@ function clockList(title, key, labels, editable) {
         ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${colors[catCode(l)] || '#888888'}" aria-label="${esc(title)} position ${i + 1}">${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
         : `<span class="cat" data-color="${colors[catCode(l)] || '#888888'}">${esc(l)}</span>`}</li>`).join('')}
     </ol>
-    ${editable ? `<div class="pies" data-pie="${key}">${pieSvg(title, labels, c)}</div>` : ''}
+    ${editable ? `<div class="pies" data-pie="${key}">${pieSvg(title, labels)}</div>` : ''}
   </section>`;
 }
 
 const currentClock = () => (state.data.clocks || []).find(x => x.id === state.clockId) || state.data.clocks[0];
 
-function pieSvg(title, list, c) {   // donut chart; fill is a presentation attribute, so it is allowed by the CSP
+function pieSvg(title, list) {   // donut with one equal slice per position, in list order; fill is a presentation attribute (allowed by the CSP)
   const colors = state.data.clockColors, n = list.length, R = 50, r = 28, cx = 60, cy = 60;
   const pt = (ang, rad) => `${(cx + rad * Math.sin(ang)).toFixed(3)} ${(cy - rad * Math.cos(ang)).toFixed(3)}`;
-  let ang = 0, out = '';
-  for (const label of c.categories) {
-    const v = list.filter(x => x === label).length; if (!v) continue;
-    const fill = colors[catCode(label)] || '#888888', tip = `<title>${esc(label)}: ${v} (${pct1.format(v / n * 100)} %)</title>`;
-    if (v === n) { out += `<path fill-rule="evenodd" fill="${fill}" d="M${cx} ${cy - R}A${R} ${R} 0 1 1 ${cx} ${cy + R}A${R} ${R} 0 1 1 ${cx} ${cy - R}ZM${cx} ${cy - r}A${r} ${r} 0 1 0 ${cx} ${cy + r}A${r} ${r} 0 1 0 ${cx} ${cy - r}Z">${tip}</path>`; break; }
-    const end = ang + v / n * 2 * Math.PI, big = end - ang > Math.PI ? 1 : 0;
-    out += `<path fill="${fill}" stroke="var(--surface, #fff)" stroke-width="1" d="M${pt(ang, R)}A${R} ${R} 0 ${big} 1 ${pt(end, R)}L${pt(end, r)}A${r} ${r} 0 ${big} 0 ${pt(ang, r)}Z">${tip}</path>`;
-    ang = end;
-  }
-  return `<figure class="pie"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(title)} rotation">${out}<text x="60" y="64" text-anchor="middle" class="pie-n">${n}</text></svg><figcaption>${esc(title)}</figcaption></figure>`;
+  const step = 2 * Math.PI / n;
+  const out = list.map((label, i) => {
+    const a0 = i * step, a1 = (i + 1) * step;
+    return `<path fill="${colors[catCode(label)] || '#888888'}" stroke="var(--surface, #fff)" stroke-width="1" d="M${pt(a0, R)}A${R} ${R} 0 0 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 0 0 ${pt(a0, r)}Z"><title>${i + 1}: ${esc(label)}</title></path>`;
+  }).join('');
+  return `<figure class="pie"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(title)} positions">${out}<text x="60" y="64" text-anchor="middle" class="pie-n">${n}</text></svg><figcaption>${esc(title)}</figcaption></figure>`;
 }
 
 function rotationHtml(c) {
@@ -475,7 +471,7 @@ function onClockEdit(sel) {
   sel.classList.remove('dark-ink');
   $('#rot-card').innerHTML = rotationHtml(c);
   const t = { c1: 'Clock 1', c2: 'Clock 2' };
-  for (const k of ['c1', 'c2']) $(`#clock-body [data-pie="${k}"]`).innerHTML = pieSvg(t[k], cur[k], c);
+  for (const k of ['c1', 'c2']) $(`#clock-body [data-pie="${k}"]`).innerHTML = pieSvg(t[k], cur[k]);
   colorize($('#rot-card')); colorize(sel.parentElement);
 }
 

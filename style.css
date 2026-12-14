@@ -14,7 +14,23 @@
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+:root:not([data-theme="light"]) {
+      --accent: #5aa5e8;
+      --accent-ink: #08182a;
+      --accent-soft: #15283b;
+      --border: #243a50;
+      --bg: #0e1721;
+      --surface: #132030;
+      --text: #e8eff6;
+      --muted: #94a8bc;
+      --playing: #8cc04a;
+      --playing-soft: #1d2b14;
+      --danger: #f2b8b5;
+    color-scheme: dark;
+  }
+  :root:not([data-theme="light"]) .logo { background: #fff; border-radius: 6px; padding: 3px 8px; }
+}
+:root[data-theme="dark"] {
     --accent: #5aa5e8;
     --accent-ink: #08182a;
     --accent-soft: #15283b;
@@ -26,9 +42,9 @@
     --playing: #8cc04a;
     --playing-soft: #1d2b14;
     --danger: #f2b8b5;
-  }
-  .logo { background: #fff; border-radius: 6px; padding: 3px 8px; }
+  color-scheme: dark;
 }
+:root[data-theme="dark"] .logo { background: #fff; border-radius: 6px; padding: 3px 8px; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -54,7 +70,8 @@ body {
 }
 .tabs a:hover { color: var(--text); }
 .tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
-#lock-btn { margin-left: auto; margin-bottom: 8px; }
+#theme-btn { margin-left: auto; margin-bottom: 8px; }
+#lock-btn { margin-bottom: 8px; }
 
 main { max-width: 1180px; margin: 0 auto; padding: 18px 16px 130px; outline: none; }
 body.locked .tabs, body.locked #app, body.locked #lock-btn { display: none; }
@@ -223,7 +240,7 @@ dialog > form, #d-body { padding: 16px 22px 22px; }
 @media (max-width: 560px) {
   .topbar-inner { flex-wrap: wrap; gap: 0 10px; padding-top: 10px; }
   .logo { height: 28px; margin-bottom: 0; }
-  #lock-btn { margin-bottom: 0; margin-left: auto; }
+  #theme-btn, #lock-btn { margin-bottom: 0; }
   .tabs { order: 3; width: 100%; justify-content: space-between; margin-top: 4px; }
   .tabs a { flex: 1; text-align: center; padding: 10px 6px 9px; }
   .item-end strong { font-size: .95rem; }
@@ -289,3 +306,6 @@ select.cat option { background: #fff; color: #1b1b1b; }
 @media (max-width: 560px) { .pies { gap: 12px; } .pie svg { width: 150px; height: 150px; } }
 
 .fcard .pies { border-top: 1px solid var(--border); padding: 16px 12px 14px; margin-top: 4px; }
+
+#theme-btn { min-width: 40px; }
+:root { color-scheme: light; }
