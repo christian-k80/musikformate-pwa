@@ -419,6 +419,7 @@ function rotationHtml(c) {
   const n1 = c1.length, n2 = c2.length;
   const rows = c.categories.map(label => {
     const a = c1.filter(x => x === label).length, b = c2.filter(x => x === label).length;
+    if (a + b === 0) return '';   // categories without any position (0 %) are not shown
     const cell = (v, n) => `<td class="rc"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${colors[catCode(label)] || '#888888'}" data-w="${(v / n * 100).toFixed(2)}"></i></span></td>`;
     return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
   }).join('');
