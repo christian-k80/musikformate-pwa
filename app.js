@@ -112,7 +112,7 @@ async function lockNow() {
 
 function startApp(data) {
   state.data = data;
-  state.data.formats.forEach((f, i) => { f.id = i; f.base = { pool: f.pool, tracks: f.tracks }; });
+  state.data.formats.forEach((f, i) => { f.id = i; f.base = { pool: f.pool, tracks: f.tracks, hqPool: f.hq && f.hq.pool }; });
   applyPoolOverrides();
 
   $('#version').textContent = data.meta.version.replace(/^V/, 'Data V');
@@ -142,6 +142,11 @@ function applyPoolOverrides() {
     const key = String(f.number).split('-')[0].trim();
     const o = ov && ov.map[key];
     if (o) { if (o.pool) f.pool = o.pool; if (o.tracks != null) f.tracks = o.tracks; }
+    if (f.hq) {   // HQ version: its own number and pool
+      f.hq.pool = f.base.hqPool;
+      const oh = ov && ov.map[String(f.hq.number).split('-')[0].trim()];
+      if (oh && oh.pool) f.hq.pool = oh.pool;
+    }
   });
   $('#pool-info').textContent = ov
     ? `Custom pool data imported on ${new Date(ov.date).toLocaleString('en-GB')} (${Object.keys(ov.map).length} formats).`
@@ -221,7 +226,7 @@ function itemHtml(f, running) {
   return `<div class="item ${playing ? 'playing' : ''} ${open ? 'open' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-expanded="${open}" aria-label="${esc(f.name)}, show number and pool">
     <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? ICON.pause : ICON.play}</button>
     <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}${sub ? ' · ' : ''}<button type="button" class="linkbtn" data-detail="${f.id}">More details</button></div></div>
-    <div class="item-end">${f.tracks != null ? `<strong>${nf.format(f.tracks)}</strong>titles` : ''}</div>
+    <div class="item-end">${f.tracks != null ? `<strong>${nf.format(f.tracks)}</strong>tracks` : ''}</div>
   </div>`;
 }
 
@@ -269,7 +274,8 @@ function showDetail(id) {
   $('#d-title').textContent = f.name;
   const yes = /^yes/i.test(f.s5000);
   const kv = [
-    ['Number', f.number], ['Pool', f.pool], ['Titles', f.tracks != null ? nf.format(f.tracks) : ''],
+    ['Number', f.number], ['Pool', f.pool], ['Tracks', f.tracks != null ? nf.format(f.tracks) : ''],
+    ['HQ version', f.hq ? [f.hq.number ? 'Number ' + f.hq.number : '', f.hq.pool ? 'Pool ' + f.hq.pool : ''].filter(Boolean).join(' · ') : ''],
     ['Update', f.cycle + (f.cycleNote ? ' (+ weekly main songs)' : '')], ['s5000', f.s5000],
     ['Date', f.date ? new Date(f.date).toLocaleDateString('en-GB') : '']
   ].filter(([, v]) => v);
