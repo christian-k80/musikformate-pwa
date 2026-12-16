@@ -219,7 +219,7 @@ function itemHtml(f, running) {
   const sub = [f.number ? '#' + f.number : '', f.pool, multiSite() ? f.site : ''].filter(Boolean).map(esc).join(' · ');
   const open = state.expanded.has(f.id);
   return `<div class="item ${playing ? 'playing' : ''} ${open ? 'open' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-expanded="${open}" aria-label="${esc(f.name)}, show number and pool">
-    <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? '❚❚' : '▶'}</button>
+    <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? ICON.pause : ICON.play}</button>
     <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}${sub ? ' · ' : ''}<button type="button" class="linkbtn" data-detail="${f.id}">More details</button></div></div>
     <div class="item-end">${f.tracks != null ? `<strong>${nf.format(f.tracks)}</strong>titles` : ''}</div>
   </div>`;
@@ -295,7 +295,13 @@ function showDetail(id) {
    internal https server. Default: samples/ next to the app.
    ============================================================ */
 
+const ICON = {   // inline SVG so the symbols are exactly centred in the round buttons
+  play: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6.5 6.5h11v11h-11z" fill="currentColor"/></svg>'
+};
 const audio = $('#audio');
+$('#p-toggle').innerHTML = ICON.play; $('#p-stop').innerHTML = ICON.stop;
 
 function sampleUrl(f) {
   const base = (state.data.meta.sampleBase || 'samples/').replace(/\/?$/, '/');
@@ -408,8 +414,8 @@ function stopPlayer() {
 }
 
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-audio.addEventListener('play', () => { $('#p-toggle').textContent = '❚❚'; renderFormats(); });
-audio.addEventListener('pause', () => { $('#p-toggle').textContent = '▶'; if (state.playing) renderFormats(); });
+audio.addEventListener('play', () => { $('#p-toggle').innerHTML = ICON.pause; renderFormats(); });
+audio.addEventListener('pause', () => { $('#p-toggle').innerHTML = ICON.play; if (state.playing) renderFormats(); });
 audio.addEventListener('ended', stopPlayer);
 audio.addEventListener('error', () => {
   if (!state.playing) return;
