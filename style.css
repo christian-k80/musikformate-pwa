@@ -309,3 +309,12 @@ select.cat option { background: #fff; color: #1b1b1b; }
 
 #theme-btn { min-width: 40px; }
 :root { color-scheme: light; }
+
+/* number / pool only after a click on the format */
+.item:not(.open) .item-sub { display: none; }
+.item { padding-top: 9px; padding-bottom: 9px; }
+.linkbtn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+/* compact rows: title count on one line */
+.item-end strong { display: inline; margin-right: 4px; }
+.item { padding-top: 6px; padding-bottom: 6px; gap: 12px; }
+.item .play { width: 34px; height: 34px; }

@@ -30,6 +30,7 @@ const state = {
   collapsed: new Set(),     // cards the user has folded
   clockId: null,
   clockEdits: {},
+  expanded: new Set(),      // formats opened inline (number / pool)
   pq: '',
   bound: false
 };
@@ -213,9 +214,10 @@ function renderChips() {
 function itemHtml(f, running) {
   const playing = state.playing && state.playing.id === f.id;
   const sub = [f.number ? '#' + f.number : '', f.pool, multiSite() ? f.site : ''].filter(Boolean).map(esc).join(' · ');
-  return `<div class="item ${playing ? 'playing' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-label="${esc(f.name)}, details">
+  const open = state.expanded.has(f.id);
+  return `<div class="item ${playing ? 'playing' : ''} ${open ? 'open' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-expanded="${open}" aria-label="${esc(f.name)}, show number and pool">
     <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? '❚❚' : '▶'}</button>
-    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}</div></div>
+    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}${sub ? ' · ' : ''}<button type="button" class="linkbtn" data-detail="${f.id}">More details</button></div></div>
     <div class="item-end">${f.tracks != null ? `<strong>${nf.format(f.tracks)}</strong>titles` : ''}</div>
   </div>`;
 }
@@ -250,6 +252,12 @@ function renderFormats() {
     return cards ? `<div class="col">${cards}</div>` : '';
   }).join('');
   document.querySelectorAll('.fcard').forEach(c => { if (tops[c.dataset.group]) c.querySelector('.fbody').scrollTop = tops[c.dataset.group]; });
+}
+
+function toggleItem(item) {   // number and pool are shown inside the card only after a click
+  const id = +item.dataset.id, open = !state.expanded.has(id);
+  if (open) state.expanded.add(id); else state.expanded.delete(id);
+  item.classList.toggle('open', open); item.setAttribute('aria-expanded', open);
 }
 
 function showDetail(id) {
@@ -596,7 +604,9 @@ function bind() {
     const play = e.target.closest('[data-play]');
     if (play) { e.stopPropagation(); playFormat(+play.dataset.play); return; }
     const item = e.target.closest('.item[data-id]');
-    if (item) { showDetail(+item.dataset.id); return; }
+    const more = e.target.closest('[data-detail]');
+    if (more) { e.stopPropagation(); showDetail(+more.dataset.detail); return; }
+    if (item) { toggleItem(item); return; }
     const go = e.target.closest('[data-goto]');
     if (go) {
       state.filters = { q: go.dataset.goto, site: '', group: '', s5000: false };
@@ -615,7 +625,7 @@ function bind() {
   });
   $('#list').addEventListener('keydown', e => {
     const item = e.target.closest('.item[data-id]');
-    if (item && e.target === item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showDetail(+item.dataset.id); }
+    if (item && e.target === item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleItem(item); }
   });
 
   $('#calc').addEventListener('change', e => {
