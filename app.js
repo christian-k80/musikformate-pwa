@@ -381,7 +381,7 @@ function showMessage(title, html) {
 async function playFormat(id) {
   const f = state.data.formats[id];
   if (state.playing && state.playing.id === id) {
-    if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+    if (audio.paused) audio.play().catch(() => {}); else stopPlayer();   // pause in the list closes the player
     return;
   }
   stopPlayer();
@@ -408,7 +408,7 @@ function stopPlayer() {
   audio.load();
   state.playing = null;
   $('#player').hidden = true;
-  $('#p-seek').value = 0;
+  $('#p-seek').value = 0; seekFill();
   $('#p-time').textContent = '0:00';
   renderFormats();
 }
@@ -423,11 +423,12 @@ audio.addEventListener('error', () => {
   showMessage('Oops …', `No sampler available for this format:<br><br><strong>${esc(n)}</strong><br><br>Please contact the music editorial team.`);
 });
 let seeking = false;   // true only while the slider is being dragged (focus alone must not freeze the progress)
+const seekFill = () => $('#p-seek').style.setProperty('--p', ($('#p-seek').value / 10) + '%');
 const showTime = () => { $('#p-time').textContent = audio.duration ? `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}` : '0:00'; };
 audio.addEventListener('timeupdate', () => {
   if (!audio.duration || seeking) return;
   $('#p-seek').value = Math.round(audio.currentTime / audio.duration * 1000);
-  showTime();
+  seekFill(); showTime();
 });
 audio.addEventListener('loadedmetadata', showTime);
 $('#p-seek').addEventListener('pointerdown', () => { seeking = true; });
@@ -435,7 +436,7 @@ $('#p-seek').addEventListener('pointerdown', () => { seeking = true; });
 $('#p-seek').addEventListener('input', e => {
   if (!audio.duration) return;
   audio.currentTime = e.target.value / 1000 * audio.duration;   // jump immediately, also while dragging
-  showTime();
+  seekFill(); showTime();
 });
 $('#p-toggle').addEventListener('click', () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
 $('#p-stop').addEventListener('click', stopPlayer);

@@ -325,9 +325,9 @@ select.cat option { background: #fff; color: #1b1b1b; }
 #p-seek { height: 24px; margin: 0; cursor: pointer; touch-action: none; }
 
 /* ---------- player: own colours so it stands out, centred icons ---------- */
-:root { --player-bg: #0d2a46; --player-fg: #ffffff; --player-muted: #aac4de; --player-btn: #ffffff; --player-btn-ink: #0d2a46; --player-track: #5aa5e8; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --player-bg: #1c4a78; --player-muted: #c6dbef; } }
-:root[data-theme="dark"] { --player-bg: #1c4a78; --player-muted: #c6dbef; }
+:root { --player-bg: #1266b0; --player-fg: #ffffff; --player-muted: #d4e6f7; --player-btn: #ffffff; --player-btn-ink: #0d4f8c; --player-track: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --player-bg: #1c4a78; --player-muted: #c6dbef; --player-btn-ink: #0d2a46; --player-track: #7db9ee; } }
+:root[data-theme="dark"] { --player-bg: #1c4a78; --player-muted: #c6dbef; --player-btn-ink: #0d2a46; --player-track: #7db9ee; }
 .player { background: var(--player-bg); color: var(--player-fg); border-color: transparent; box-shadow: 0 12px 36px rgba(0, 0, 0, .38); }
 .p-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 0; background: var(--player-btn); color: var(--player-btn-ink); }
 .p-btn svg { display: block; }
@@ -337,3 +337,10 @@ select.cat option { background: #fff; color: #1b1b1b; }
 .play { display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 0; }
 .play svg { display: block; }
 .p-btn svg { width: 20px; height: 20px; }
+
+#p-seek { -webkit-appearance: none; appearance: none; background: transparent; --p: 0%; }
+#p-seek::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--player-track) var(--p), rgba(255, 255, 255, .28) var(--p)); }
+#p-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+#p-seek::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .28); }
+#p-seek::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--player-track); }
+#p-seek::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; }
