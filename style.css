@@ -318,3 +318,6 @@ select.cat option { background: #fff; color: #1b1b1b; }
 .item-end strong { display: inline; margin-right: 4px; }
 .item { padding-top: 6px; padding-bottom: 6px; gap: 12px; }
 .item .play { width: 34px; height: 34px; }
+
+.samplebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 14px; }
+.samplebar .hint { margin: 0; color: var(--muted); font-size: .85rem; }

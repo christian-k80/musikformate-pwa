@@ -26,3 +26,7 @@ Entschlüsselt wird erst im Browser nach Passworteingabe; Klartext liegt nur im 
 - Sampler-MP3s gehören nicht ins Repo. Einen Ort dafür trägt man später in den Daten als `meta.sampleBase` ein.
 - GitHub-Konto mit 2-Faktor-Anmeldung absichern; Branch `main` schützen (Settings → Branches).
 - GitHub Pages kann keine eigenen HTTP-Header setzen (kein `frame-ancestors`/HSTS-Preload); eine Content-Security-Policy ist per Meta-Tag aktiv.
+
+## Audio-Samples (Netzlaufwerk)
+
+Die MP3s liegen **nicht** im Repository. Im Tab "Formats" wählst du einmal den Ordner mit den MP3s aus ("Choose sample folder", Chrome/Edge am Desktop). Die App merkt sich die Auswahl auf dem Gerät und spielt `<Formatname>.mp3` direkt von dort ab (Groß-/Kleinschreibung egal). Die Dateien werden nicht hochgeladen.

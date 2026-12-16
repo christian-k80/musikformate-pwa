@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' https:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' https: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <title>P.O.S. Music Formats</title>
@@ -49,6 +49,7 @@
     <section id="view-formats" class="view" hidden>
       <input id="q" class="search" type="search" placeholder="Search formats" aria-label="Search formats" autocomplete="off">
       <div id="site-chips" class="chips-row" role="group" aria-label="Site"></div>
+      <div class="samplebar"><button id="sample-btn" class="btn ghost small" type="button">Choose sample folder</button><span id="sample-status" class="hint"></span></div>
       <div id="list" class="boards"></div>
       <details class="pools">
         <summary>Pool data</summary>

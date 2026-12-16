@@ -30,6 +30,7 @@ const state = {
   collapsed: new Set(),     // cards the user has folded
   clockId: null,
   clockEdits: {},
+  dir: null, dirMap: null,   // chosen sample folder (File System Access API) and its file index
   expanded: new Set(),      // formats opened inline (number / pool)
   pq: '',
   bound: false
@@ -122,7 +123,9 @@ function startApp(data) {
   $('#lock').hidden = true;
   $('#lock-btn').hidden = false;
   if (!state.bound) { bind(); state.bound = true; }
-  state.clockEdits = loadClockEdits(); renderFormats(); renderClocks(); renderProfiles(); renderCalc(); route();
+  state.clockEdits = loadClockEdits();
+  loadDir().then(h => { if (h && h.kind === 'directory') { state.dir = h; } updateSampleBar(); });
+  renderFormats(); renderClocks(); renderProfiles(); renderCalc(); route();
 }
 
 /* ============================================================
@@ -242,7 +245,7 @@ function renderFormats() {
   const list = visibleFormats();
   const running = !$('#audio').paused;
   const tops = {};                                   // keep scroll position inside the cards
-  document.querySelectorAll('.fcard').forEach(c => { tops[c.dataset.group] = c.querySelector('.fbody').scrollTop; });
+  document.querySelectorAll('#list .fcard').forEach(c => { tops[c.dataset.group] = c.querySelector('.fbody').scrollTop; });
   if (!list.length) { $('#list').innerHTML = '<p class="empty">No formats match your search.</p>'; return; }
   $('#list').innerHTML = COLUMNS.map(col => {
     const cards = col.map(g => {
@@ -251,7 +254,7 @@ function renderFormats() {
     }).join('');
     return cards ? `<div class="col">${cards}</div>` : '';
   }).join('');
-  document.querySelectorAll('.fcard').forEach(c => { if (tops[c.dataset.group]) c.querySelector('.fbody').scrollTop = tops[c.dataset.group]; });
+  document.querySelectorAll('#list .fcard').forEach(c => { if (tops[c.dataset.group]) c.querySelector('.fbody').scrollTop = tops[c.dataset.group]; });
 }
 
 function toggleItem(item) {   // number and pool are shown inside the card only after a click
@@ -299,6 +302,70 @@ function sampleUrl(f) {
   return base + encodeURIComponent(f.sample) + '.mp3';
 }
 
+/* ---- sample folder on the network drive (File System Access API, Chrome/Edge) ----
+   The browser cannot open \\server\share paths itself. The user picks the folder once;
+   the handle is kept in IndexedDB. The MP3s stay on the drive and are never uploaded. */
+const FS_OK = 'showDirectoryPicker' in window;
+const saveDir = h => idbOp('readwrite', s => s.put(h, 'samples'));
+const loadDir = () => idbOp('readonly', s => s.get('samples'));
+const keyOf = name => name.normalize('NFC').toLowerCase();
+
+async function buildDirMap() {
+  const map = new Map();
+  for await (const [name, h] of state.dir.entries()) {
+    if (h.kind === 'file' && /\.mp3$/i.test(name)) map.set(keyOf(name.replace(/\.mp3$/i, '')), h);
+  }
+  state.dirMap = map;
+}
+
+function updateSampleBar() {
+  const btn = $('#sample-btn'), st = $('#sample-status');
+  if (!FS_OK) { btn.hidden = true; st.textContent = 'Playing samples from a network drive needs Chrome or Edge on a computer.'; return; }
+  btn.textContent = state.dir ? 'Change sample folder' : 'Choose sample folder';
+  st.textContent = state.dir ? `Folder: ${state.dir.name}${state.dirMap ? ` · ${state.dirMap.size} files` : ''}` : 'No sample folder chosen yet.';
+}
+
+async function chooseSampleFolder() {
+  try {
+    const h = await showDirectoryPicker({ id: 'posmf-samples', mode: 'read' });
+    state.dir = h; await saveDir(h); await buildDirMap();
+  } catch (e) { if (e && e.name !== 'AbortError') showMessage('Oops …', 'The folder could not be opened.'); return false; }
+  updateSampleBar(); return true;
+}
+
+async function ensureDirAccess() {   // must run inside a click (permission prompt)
+  if (!state.dir) return false;
+  let perm = await state.dir.queryPermission({ mode: 'read' });
+  if (perm !== 'granted') perm = await state.dir.requestPermission({ mode: 'read' });
+  if (perm !== 'granted') return false;
+  if (!state.dirMap) await buildDirMap();
+  updateSampleBar(); return true;
+}
+
+let blobUrl = null;
+async function resolveSample(f) {   // -> {url, modified} or null
+  if (FS_OK && !state.dir && !state.data.meta.sampleBase) { if (!(await chooseSampleFolder())) return undefined; }
+  if (state.dir) {
+    try { if (!(await ensureDirAccess())) return undefined; } catch { return undefined; }
+    let h = state.dirMap.get(keyOf(f.sample));
+    if (!h) { await buildDirMap(); h = state.dirMap.get(keyOf(f.sample)); }   // folder may have changed
+    if (!h) return null;
+    try {
+      const file = await h.getFile();
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      blobUrl = URL.createObjectURL(file);
+      return { url: blobUrl, modified: new Date(file.lastModified).toISOString() };
+    } catch { return null; }
+  }
+  const url = sampleUrl(f);
+  if (new URL(url, location.href).origin !== location.origin) return { url, modified: '' };   // existence check only possible same-origin
+  try {
+    const head = await fetch(url, { method: 'HEAD' });
+    if (!head.ok || /text\/html/i.test(head.headers.get('content-type') || '')) return null;
+    return { url, modified: head.headers.get('last-modified') || '' };
+  } catch { return null; }
+}
+
 function showMessage(title, html) {
   $('#m-title').textContent = title;
   $('#m-body').innerHTML = `<p>${html}</p>`;
@@ -312,20 +379,13 @@ async function playFormat(id) {
     return;
   }
   stopPlayer();
-  const url = sampleUrl(f);
-  let modified = '';
-  const sameOrigin = new URL(url, location.href).origin === location.origin;
-  if (sameOrigin) {                         // existence check only possible for same-origin hosting
-    try {
-      const head = await fetch(url, { method: 'HEAD' });
-      const type = head.headers.get('content-type') || '';
-      if (!head.ok || /text\/html/i.test(type)) throw new Error('missing');
-      modified = head.headers.get('last-modified') || '';
-    } catch {
-      showMessage('Oops …', `No sampler available for this format:<br><br><strong>${esc(f.name)}</strong><br><br>Please contact the music editorial team.`);
-      return;
-    }
+  const res = await resolveSample(f);
+  if (res === undefined) return;            // cancelled / no permission
+  if (res === null) {
+    showMessage('Oops …', `No sampler available for this format:<br><br><strong>${esc(f.name)}</strong><br><br>Please contact the music editorial team.`);
+    return;
   }
+  const { url, modified } = res;
   state.playing = f;
   audio.src = url;
   $('#p-title').textContent = f.name;
@@ -657,6 +717,7 @@ function bind() {
 (async function init() {
   $('#lock-form').addEventListener('submit', onUnlock);
   $('#lock-btn').addEventListener('click', lockNow);
+  $('#sample-btn').addEventListener('click', chooseSampleFolder);
   if ('serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     // look for a new app version on every start (browsers only check every ~24 h on their own)
