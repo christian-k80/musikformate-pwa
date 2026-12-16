@@ -416,13 +416,20 @@ audio.addEventListener('error', () => {
   const n = state.playing.name; stopPlayer();
   showMessage('Oops …', `No sampler available for this format:<br><br><strong>${esc(n)}</strong><br><br>Please contact the music editorial team.`);
 });
+let seeking = false;   // true only while the slider is being dragged (focus alone must not freeze the progress)
+const showTime = () => { $('#p-time').textContent = audio.duration ? `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}` : '0:00'; };
 audio.addEventListener('timeupdate', () => {
-  if (!audio.duration || document.activeElement === $('#p-seek')) return;
+  if (!audio.duration || seeking) return;
   $('#p-seek').value = Math.round(audio.currentTime / audio.duration * 1000);
-  $('#p-time').textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;
+  showTime();
 });
+audio.addEventListener('loadedmetadata', showTime);
+$('#p-seek').addEventListener('pointerdown', () => { seeking = true; });
+['pointerup', 'pointercancel', 'blur'].forEach(ev => $('#p-seek').addEventListener(ev, () => { seeking = false; }));
 $('#p-seek').addEventListener('input', e => {
-  if (audio.duration) audio.currentTime = e.target.value / 1000 * audio.duration;
+  if (!audio.duration) return;
+  audio.currentTime = e.target.value / 1000 * audio.duration;   // jump immediately, also while dragging
+  showTime();
 });
 $('#p-toggle').addEventListener('click', () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
 $('#p-stop').addEventListener('click', stopPlayer);
