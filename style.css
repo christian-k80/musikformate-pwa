@@ -289,7 +289,6 @@ details.alt { margin-top: 26px; }
   .qh { padding: 1px 5px; font-size: .68rem; }
   .rot th, .rot td { padding-left: 10px; padding-right: 8px; }
   .rot td.rc { width: 24%; }
-  .rp { display: block; }
   .rn { margin-right: 4px; }
 }
 
@@ -358,7 +357,6 @@ select.cat option { background: #fff; color: #1b1b1b; }
 #clockdlg .fcard.static .fc-head { padding: 10px 14px; }
 #clockdlg .rot th, #clockdlg .rot td { padding-left: 12px; padding-right: 8px; }
 #clockdlg .rot td.rc { width: 27%; }
-#clockdlg .rp { display: block; }
 #clockdlg .rn { margin-right: 4px; }
 #clockdlg .poslist { padding: 8px 6px 10px; gap: 4px; }
 #clockdlg .cat { padding: 5px 6px; font-size: .78rem; }
@@ -371,3 +369,25 @@ select.cat option { background: #fff; color: #1b1b1b; }
 .clock-mode .pill { font-size: .85rem; min-height: 32px; padding: 4px 14px; }
 .cm-sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
 .clock-mode .pill-xmas.on { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+
+/* rotation: count, percentage and bar in one line */
+.rot .rcell { display: flex; align-items: center; gap: 6px; }
+.rot .rn { margin: 0; min-width: 1.3em; text-align: right; }
+.rot .rp { min-width: 3.5em; text-align: right; font-size: .8rem; }
+.rot .bar { flex: 1; min-width: 20px; margin: 0; }
+.rot td { padding-top: 5px; padding-bottom: 5px; }
+#clockdlg .rot td.rc { width: 31%; }
+@media (max-width: 560px) { .rot .rp { min-width: 3.2em; font-size: .75rem; } #clockdlg .rot td.rc { width: 30%; } }
+/* compact drop-downs */
+#clockdlg select.cat { height: 28px; min-height: 0; padding: 0 4px; line-height: 1.2; font-size: .8rem; }
+#clockdlg .poslist { gap: 3px; }
+@media (max-width: 560px) { #clockdlg select.cat { height: 30px; min-height: 0; font-size: .85rem; } }
+@media (max-width: 560px) {
+  #clockdlg .rot th, #clockdlg .rot td { padding-left: 6px; padding-right: 4px; }
+  #clockdlg .rot td:first-child { font-size: .85rem; }
+  #clockdlg .rot .dot { margin-right: 6px; }
+  #clockdlg .rot tbody .rn { display: none; }
+  #clockdlg .rot .rp { white-space: nowrap; min-width: 3em; font-size: .78rem; }
+  #clockdlg .rot td.rc { width: 29%; }
+  #clockdlg .rot .bar { min-width: 24px; }
+}

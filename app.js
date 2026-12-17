@@ -243,9 +243,12 @@ const CARD_TITLE = {
 // same arrangement as the Excel sheet: left column / right column
 const COLUMNS = [['scheduled', 'fitness'], ['random', 'royalty-free', 'ai', 'seasonal']];
 
+// a number range such as "720-727" stands for several formats (8 here); all other entries count once
+const formatWeight = f => { const m = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(String(f.number || '')); return m && +m[2] >= +m[1] ? +m[2] - +m[1] + 1 : 1; };
+
 function cardHtml(g, items, running) {
   return `<details class="fcard" data-group="${g}" ${state.collapsed.has(g) ? '' : 'open'}>
-    <summary><span class="fc-title">${CARD_TITLE[g]}</span><span class="fc-count">${items.length}</span></summary>
+    <summary><span class="fc-title">${CARD_TITLE[g]}</span><span class="fc-count">${items.reduce((n, f) => n + formatWeight(f), 0)}</span></summary>
     <div class="fbody">${items.map(f => itemHtml(f, running)).join('')}</div>
   </details>`;
 }
@@ -523,14 +526,14 @@ function rotationHtml(c) {
   const rows = c.categories.map(label => {
     const a = c1.filter(x => x === label).length, b = c2.filter(x => x === label).length;
     if (a + b === 0) return '';   // categories without any position (0 %) are not shown
-    const cell = (v, n) => `<td class="rc"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${colors[catCode(label)] || '#888888'}" data-w="${(v / n * 100).toFixed(2)}"></i></span></td>`;
+    const cell = (v, n) => `<td class="rc"><div class="rcell"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${colors[catCode(label)] || '#888888'}" data-w="${(v / n * 100).toFixed(2)}"></i></span></div></td>`;
     return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
   }).join('');
   return `<div class="fc-head"><span class="fc-title">Rotation</span>${state.clockEdits[c.id] ? '<button type="button" class="pill" id="clock-reset">Reset to original</button>' : ''}</div>
       <table class="rot">
         <thead><tr><th>Category</th><th>Clock 1</th><th>Clock 2</th></tr></thead>
         <tbody>${rows}</tbody>
-        <tfoot><tr><td>Total</td><td class="rc"><span class="rn">${n1}</span><span class="rp">100 %</span></td><td class="rc"><span class="rn">${n2}</span><span class="rp">100 %</span></td></tr></tfoot>
+        <tfoot><tr><td>Total</td><td class="rc"><div class="rcell"><span class="rn">${n1}</span></div></td><td class="rc"><div class="rcell"><span class="rn">${n2}</span></div></td></tr></tfoot>
       </table>`;
 }
 
