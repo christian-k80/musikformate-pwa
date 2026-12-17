@@ -20,7 +20,7 @@
       <img class="logo" src="icons/logo.png" alt="P.O.S. The Instore Experience" height="30">
       <nav class="tabs" aria-label="Sections">
         <a href="#formats" data-tab="formats">Formats</a>
-        <a href="#profiles" data-tab="profiles">Profiles</a>
+        <a href="#formative" data-tab="formative"><span class="long">Formative Period</span><span class="short">Period</span></a>
         <a href="#calculator" data-tab="calculator">Calculator</a>
       </nav>
       <button id="theme-btn" class="btn ghost small" type="button" aria-label="Switch between light and dark design" title="Light / dark design">🌓</button>
@@ -61,10 +61,15 @@
       </details>
     </section>
 
-    <!-- PROFILES -->
-    <section id="view-profiles" class="view" hidden>
-      <input id="pq" class="search" type="search" placeholder="Search profiles, artists, sectors" aria-label="Search profiles" autocomplete="off">
-      <div id="profiles" class="plist"></div>
+    <!-- FORMATIVE PERIOD -->
+    <section id="view-formative" class="view" hidden>
+      <p class="fp-intro">Release years that shape a listener's musical taste, by age – as of <strong id="fp-year"></strong>. Enter an age to jump to its row.</p>
+      <div class="fp-find">
+        <label for="fp-age">Age</label>
+        <input id="fp-age" class="search fp-input" type="number" inputmode="numeric" min="13" max="86" placeholder="e.g. 32" autocomplete="off">
+        <span id="fp-msg" class="hint" role="status"></span>
+      </div>
+      <div class="fp-wrap"><table id="fp-table" class="fp"></table></div>
     </section>
 
     <!-- CALCULATOR -->

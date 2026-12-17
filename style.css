@@ -403,3 +403,27 @@ select.cat option { background: #fff; color: #1b1b1b; }
   #clockdlg .rot .rp { min-width: 2.9em; font-size: .72rem; }
   #clockdlg #rot-card .fc-head { padding-left: 10px; padding-right: 10px; }
 }
+
+/* ---------- formative period ---------- */
+.fp-intro { margin: 14px 0 10px; color: var(--muted); }
+.fp-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.fp-find label { font-weight: 600; }
+.fp-input { width: 120px; }
+.fp-wrap { overflow: auto; max-height: calc(100vh - 230px); border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.fp { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.fp thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 10px 10px 8px; text-align: left; vertical-align: top; border-bottom: 2px solid var(--accent); }
+.fp th.ph { border-top: 5px solid var(--phc, #888); font-weight: 400; }
+.fp th.ph strong, .fp th.ph span, .fp th.ph em { display: block; }
+.fp th.ph span { color: var(--muted); font-size: .85rem; }
+.fp th.ph em { color: var(--muted); font-size: .75rem; font-style: normal; margin-top: 2px; }
+.fp th.ph1, .fp th.ph5 { --phc: #7fd0e0; }
+.fp th.ph2, .fp th.ph4 { --phc: #f1805f; }
+.fp th.ph3 { --phc: #ff8700; }
+.fp tbody th { text-align: right; padding: 6px 12px; font-weight: 700; width: 56px; background: var(--surface); }
+.fp td, .fp tbody th { border-bottom: 1px solid var(--border); }
+.fp td { padding: 6px 10px; white-space: nowrap; }
+.fp td.band { font-weight: 700; color: var(--accent); background: var(--accent-soft); text-align: center; vertical-align: middle; border-left: 1px solid var(--border); border-right: 1px solid var(--border); width: 90px; }
+.fp tr.hit td:not(.band), .fp tr.hit th { background: var(--accent-soft); box-shadow: inset 0 0 0 0 transparent; font-weight: 700; color: var(--accent); }
+.fp tr.hit td:not(.band) { outline: 0; }
+.fp thead th.fp-age, .fp thead th.fp-band { vertical-align: bottom; }
+@media (max-width: 560px) { .fp-wrap { max-height: calc(100vh - 260px); } }

@@ -5,7 +5,7 @@
    All internal data lives in data.enc.json (AES-256-GCM, key from
    PBKDF2-SHA256). It is decrypted in the browser after the password
    was entered; plaintext exists in memory only.
-   Modules: Formats (+ sample player), Profiles, Calculator
+   Modules: Formats (+ sample player, broadcast clocks), Formative Period, Calculator
    ============================================================ */
 
 const AAD = new TextEncoder().encode('posmf-v1');
@@ -32,7 +32,6 @@ const state = {
   clockEdits: {},
   dir: null, dirMap: null,   // chosen sample folder (File System Access API) and its file index
   expanded: new Set(),      // formats opened inline (number / pool)
-  pq: '',
   bound: false
 };
 
@@ -126,7 +125,7 @@ function startApp(data) {
   state.clockEdits = loadClockEdits();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch { /* optional: keep saved clock changes from being evicted */ }
   loadDir().then(h => { if (h && h.kind === 'directory') { state.dir = h; } updateSampleBar(); });
-  renderFormats(); renderProfiles(); renderCalc(); route();
+  renderFormats(); renderFormative(); renderCalc(); route();
 }
 
 /* ============================================================
@@ -177,8 +176,8 @@ async function importCsv(file) {
    Routing
    ============================================================ */
 
-const TABS = ['formats', 'profiles', 'calculator'];
-const TAB_TITLE = { formats: 'Formats', profiles: 'Profiles', calculator: 'Calculator' };
+const TABS = ['formats', 'formative', 'calculator'];
+const TAB_TITLE = { formats: 'Formats', formative: 'Formative Period', calculator: 'Calculator' };
 function route() {
   const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'formats';
   TABS.forEach(t => {
@@ -593,30 +592,44 @@ function onClockEdit(sel) {
 }
 
 /* ============================================================
-   Profiles
+   Formative period (sheet "formative period")
+   Release periods per age are computed from the current year with the same rule as the sheet
+   (birth year + phase start .. next phase start; the last phase ends at lastEnd years of age).
    ============================================================ */
 
-function renderProfiles() {
-  const terms = state.pq.toLowerCase().split(/\s+/).filter(Boolean);
-  const list = state.data.profiles.filter(p => {
-    const hay = `${p.name} ${p.description} ${p.artists.join(' ')} ${p.sector} ${p.target}`.toLowerCase();
-    return terms.every(t => hay.includes(t));
-  });
-  $('#profiles').innerHTML = list.map(p => {
-    const linked = state.data.formats.filter(f => f.profile === p.name);
-    return `<details class="prof">
-      <summary>${esc(p.name)} <span class="tag">${p.kind === 'main' ? 'Main' : 'Sub'}</span></summary>
-      <div class="body">
-        <p>${esc(p.description)}</p>
-        <dl class="kv">
-          <dt>Artists</dt><dd>${p.artists.map(esc).join(', ')}</dd>
-          <dt>Sector</dt><dd>${esc(p.sector)}</dd>
-          <dt>Target group</dt><dd>${esc(p.target)}</dd>
-        </dl>
-        ${linked.length ? `<div class="chips">${linked.map(f => `<button class="chip" data-goto="${esc(f.name)}" type="button">${esc(f.name)} · ${esc(f.site)}</button>`).join('')}</div>` : ''}
-      </div>
-    </details>`;
-  }).join('') || '<p class="empty">No profiles match your search.</p>';
+function fpPeriod(age, i, F, year) {
+  const b = year - age, a = b + F.phases[i].start;
+  const e = b + (i + 1 < F.phases.length ? F.phases[i + 1].start : F.lastEnd);
+  if (a > year) return '';
+  if (a === year) return 'Today';
+  return `${a}-${e >= year ? 'Today' : e}`;
+}
+
+function renderFormative() {
+  const F = state.data.formative; if (!F) return;
+  const year = new Date().getFullYear();
+  const [a0, a1] = F.ages;
+  const bandHi = F.bands.map(b => +b.split('-')[1]);
+  const bandOf = age => bandHi.findIndex(h => age <= h);
+  const spans = {};   // age -> rowspan for the first row of each age range
+  for (let age = a0; age <= a1; age++) { const i = bandOf(age), first = age === a0 || bandOf(age - 1) !== i; if (first) spans[age] = 0; }
+  let cur = null;
+  for (let age = a0; age <= a1; age++) { if (age in spans) cur = age; spans[cur]++; }
+  const head = F.phases.map((p, i) => `<th class="ph ph${i + 1}" scope="col"><strong>${esc(p.name)}</strong><span>${esc(p.years)}</span><em>${esc(p.desc)}</em></th>`).join('');
+  let rows = '';
+  for (let age = a0; age <= a1; age++) {
+    rows += `<tr data-age="${age}"><th scope="row">${age}</th>${age in spans ? `<td class="band" rowspan="${spans[age]}">${esc(F.bands[bandOf(age)])}</td>` : ''}${F.phases.map((p, i) => `<td>${esc(fpPeriod(age, i, F, year))}</td>`).join('')}</tr>`;
+  }
+  $('#fp-table').innerHTML = `<thead><tr><th scope="col" class="fp-age">Age</th><th scope="col" class="fp-band">Age range</th>${head}</tr></thead><tbody>${rows}</tbody>`;
+  $('#fp-year').textContent = year;
+}
+
+function highlightAge(v) {
+  document.querySelectorAll('#fp-table tr.hit').forEach(r => r.classList.remove('hit'));
+  const age = parseInt(v, 10);
+  const row = Number.isFinite(age) && $(`#fp-table tr[data-age="${age}"]`);
+  $('#fp-msg').textContent = v === '' || row ? '' : `Age ${v} is outside the table (${state.data.formative.ages[0]}–${state.data.formative.ages[1]}).`;
+  if (row) { row.classList.add('hit'); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 }
 
 /* ============================================================
@@ -695,7 +708,7 @@ function bind() {
   window.addEventListener('hashchange', route);
 
   $('#q').addEventListener('input', e => { state.filters.q = e.target.value; renderFormats(); });
-  $('#pq').addEventListener('input', e => { state.pq = e.target.value; renderProfiles(); });
+  $('#fp-age').addEventListener('input', e => highlightAge(e.target.value.trim()));
   $('#list').addEventListener('toggle', e => {           // remember folded cards
     const g = e.target.dataset && e.target.dataset.group;
     if (!g) return;
@@ -718,12 +731,6 @@ function bind() {
     const more = e.target.closest('[data-detail]');
     if (more) { e.stopPropagation(); showDetail(+more.dataset.detail); return; }
     if (item) { toggleItem(item); return; }
-    const go = e.target.closest('[data-goto]');
-    if (go) {
-      state.filters = { q: go.dataset.goto, site: '', group: '', s5000: false, hq: false };
-      $('#q').value = go.dataset.goto;
-      location.hash = '#formats'; renderFormats();
-    }
   });
   $('#clock-body').addEventListener('click', e => {
     const m = e.target.closest('[data-cmode]'), w = e.target.closest('[data-cweek]');
