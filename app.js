@@ -273,7 +273,9 @@ function renderFormats() {
 
 function toggleItem(item) {   // number and pool are shown inside the card only after a click
   const id = +item.dataset.id, open = !state.expanded.has(id);
-  if (open) state.expanded.add(id); else state.expanded.delete(id);
+  state.expanded.clear();                      // only one format is open at a time
+  document.querySelectorAll('#list .item.open').forEach(el => { el.classList.remove('open'); el.setAttribute('aria-expanded', 'false'); });
+  if (open) state.expanded.add(id);
   item.classList.toggle('open', open); item.setAttribute('aria-expanded', open);
 }
 
