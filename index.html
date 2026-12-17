@@ -20,7 +20,6 @@
       <img class="logo" src="icons/logo.png" alt="P.O.S. The Instore Experience" height="30">
       <nav class="tabs" aria-label="Sections">
         <a href="#formats" data-tab="formats">Formats</a>
-        <a href="#clocks" data-tab="clocks"><span class="long">Broadcast Clock</span><span class="short">Clocks</span></a>
         <a href="#profiles" data-tab="profiles">Profiles</a>
         <a href="#calculator" data-tab="calculator">Calculator</a>
       </nav>
@@ -62,12 +61,6 @@
       </details>
     </section>
 
-    <!-- BROADCAST CLOCK -->
-    <section id="view-clocks" class="view" hidden>
-      <div id="clock-chips" class="chips-row" role="group" aria-label="Clock"></div>
-      <div id="clock-body"></div>
-    </section>
-
     <!-- PROFILES -->
     <section id="view-profiles" class="view" hidden>
       <input id="pq" class="search" type="search" placeholder="Search profiles, artists, sectors" aria-label="Search profiles" autocomplete="off">
@@ -98,6 +91,14 @@
       <button class="icon-btn" aria-label="Close">✕</button>
     </form>
     <div id="d-body"></div>
+  </dialog>
+
+  <dialog id="clockdlg" aria-labelledby="c-title">
+    <form method="dialog" class="d-head">
+      <h2 id="c-title"></h2>
+      <button class="icon-btn" aria-label="Close">✕</button>
+    </form>
+    <div id="clock-body"></div>
   </dialog>
 
   <dialog id="msg" aria-labelledby="m-title">

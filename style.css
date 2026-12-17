@@ -349,3 +349,20 @@ select.cat option { background: #fff; color: #1b1b1b; }
 :root { --hq: #a67c00; --hq-ink: #ffffff; }
 .tag.hq { background: var(--hq); color: var(--hq-ink); }
 .pill.pill-hq.on { background: var(--hq); border-color: var(--hq); color: var(--hq-ink); }
+
+/* broadcast clock inside a dialog of the same size as "More details" */
+#clock-body { padding: 4px 22px 22px; }
+.clock-meta { margin: 0 0 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+#clockdlg { max-height: calc(100vh - 24px); }
+#clockdlg .clock-grid { gap: 12px; margin-top: 12px; }
+#clockdlg .fcard.static .fc-head { padding: 10px 14px; }
+#clockdlg .rot th, #clockdlg .rot td { padding-left: 12px; padding-right: 8px; }
+#clockdlg .rot td.rc { width: 27%; }
+#clockdlg .rp { display: block; }
+#clockdlg .rn { margin-right: 4px; }
+#clockdlg .poslist { padding: 8px 6px 10px; gap: 4px; }
+#clockdlg .cat { padding: 5px 6px; font-size: .78rem; }
+#clockdlg .pn { width: 1.5em; font-size: .75rem; }
+#clockdlg .pie svg { width: 140px; height: 140px; }
+#clockdlg .fcard .pies { padding: 10px 6px 10px; }
+@media (max-width: 560px) { #clockdlg .clock-grid { grid-template-columns: 1fr; } #clockdlg .cat { font-size: .85rem; padding: 6px 8px; } }

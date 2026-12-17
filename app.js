@@ -124,8 +124,9 @@ function startApp(data) {
   $('#lock-btn').hidden = false;
   if (!state.bound) { bind(); state.bound = true; }
   state.clockEdits = loadClockEdits();
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch { /* optional: keep saved clock changes from being evicted */ }
   loadDir().then(h => { if (h && h.kind === 'directory') { state.dir = h; } updateSampleBar(); });
-  renderFormats(); renderClocks(); renderProfiles(); renderCalc(); route();
+  renderFormats(); renderProfiles(); renderCalc(); route();
 }
 
 /* ============================================================
@@ -176,8 +177,8 @@ async function importCsv(file) {
    Routing
    ============================================================ */
 
-const TABS = ['formats', 'clocks', 'profiles', 'calculator'];
-const TAB_TITLE = { formats: 'Formats', clocks: 'Broadcast Clock', profiles: 'Profiles', calculator: 'Calculator' };
+const TABS = ['formats', 'profiles', 'calculator'];
+const TAB_TITLE = { formats: 'Formats', profiles: 'Profiles', calculator: 'Calculator' };
 function route() {
   const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'formats';
   TABS.forEach(t => {
@@ -230,7 +231,7 @@ function itemHtml(f, running) {
   const open = state.expanded.has(f.id);
   return `<div class="item ${playing ? 'playing' : ''} ${open ? 'open' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-expanded="${open}" aria-label="${esc(f.name)}, show number and pool">
     <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? ICON.pause : ICON.play}</button>
-    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}${sub ? ' · ' : ''}<button type="button" class="linkbtn" data-detail="${f.id}">More details</button></div></div>
+    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}${sub ? ' · ' : ''}<button type="button" class="linkbtn" data-detail="${f.id}">More details</button>${f.clock ? ` · <button type="button" class="linkbtn" data-clock-open="${f.id}">Broadcast Clock</button>` : ''}</div></div>
     <div class="item-end">${f.tracks != null ? `<strong>${nf.format(f.tracks)}</strong>tracks` : ''}</div>
   </div>`;
 }
@@ -494,7 +495,7 @@ function clockList(title, key, labels, editable) {
   </section>`;
 }
 
-const currentClock = () => (state.data.clocks || []).find(x => x.id === state.clockId) || state.data.clocks[0];
+const currentClock = () => (state.data.clocks || []).find(x => x.id === state.clockId);
 
 function pieSvg(title, list) {   // donut with one equal slice per position, in list order; fill is a presentation attribute (allowed by the CSP)
   const colors = state.data.clockColors, n = list.length, R = 50, r = 28, cx = 60, cy = 60;
@@ -524,22 +525,15 @@ function rotationHtml(c) {
       </table>`;
 }
 
-function renderClocks() {
-  const clocks = state.data.clocks || [];
-  if (!clocks.length) return;
+function renderClocks() {   // renders the clock of state.clockId into the clock dialog
   const c = currentClock();
+  if (!c) return;
   state.clockId = c.id;
-  $('#clock-chips').innerHTML = clocks.map(x =>
-    `<button class="pill ${x.id === c.id ? 'on' : ''}" data-clock="${esc(x.id)}" aria-pressed="${x.id === c.id}" type="button">${esc(x.name)}</button>`).join('');
   const { c1, c2 } = clockLists(c);
-
   $('#clock-body').innerHTML = `
-    <header class="clock-head">
-      <h2>${esc(c.name)}</h2>
-      <p>${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
-    </header>
+    <p class="clock-meta">${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
     <section class="fcard static" id="rot-card">${rotationHtml(c)}</section>
-    <p class="hint">Tip: change any position with its drop-down – the percentages update automatically. Changes stay on this device.</p>
+    <p class="hint">Change any position with its drop-down – the percentages and charts update automatically. Your changes are saved on this device.</p>
     <div class="clock-grid">
       ${clockList('Clock 1', 'c1', c1, true)}
       ${clockList('Clock 2', 'c2', c2, true)}
@@ -553,6 +547,16 @@ function renderClocks() {
       </div>
     </details>` : ''}`;
   colorize($('#clock-body'));
+}
+
+function showClock(id) {
+  const f = state.data.formats[id];
+  if (!f || !f.clock) return;
+  state.clockId = f.clock;
+  $('#c-title').textContent = `${f.name} · Broadcast Clock`;
+  renderClocks();
+  $('#clockdlg').showModal();
+  $('#clock-body').scrollTop = 0;
 }
 
 function onClockEdit(sel) {
@@ -690,6 +694,8 @@ function bind() {
     const play = e.target.closest('[data-play]');
     if (play) { e.stopPropagation(); playFormat(+play.dataset.play); return; }
     const item = e.target.closest('.item[data-id]');
+    const ck = e.target.closest('[data-clock-open]');
+    if (ck) { e.stopPropagation(); showClock(+ck.dataset.clockOpen); return; }
     const more = e.target.closest('[data-detail]');
     if (more) { e.stopPropagation(); showDetail(+more.dataset.detail); return; }
     if (item) { toggleItem(item); return; }
@@ -699,10 +705,6 @@ function bind() {
       $('#q').value = go.dataset.goto;
       location.hash = '#formats'; renderFormats();
     }
-  });
-  $('#clock-chips').addEventListener('click', e => {
-    const b = e.target.closest('[data-clock]'); if (!b) return;
-    state.clockId = b.dataset.clock; renderClocks();
   });
   $('#clock-body').addEventListener('change', e => { if (e.target.matches('select.cat')) onClockEdit(e.target); });
   $('#clock-body').addEventListener('click', e => {
