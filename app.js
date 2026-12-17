@@ -28,7 +28,7 @@ const state = {
   filters: { q: '', site: '', group: '', s5000: false, hq: false },
   playing: null,
   collapsed: new Set(),     // cards the user has folded
-  clockId: null,
+  clockId: null, clockMode: 'std', xmasWeek: null,
   clockEdits: {},
   dir: null, dirMap: null,   // chosen sample folder (File System Access API) and its file index
   expanded: new Set(),      // formats opened inline (number / pool)
@@ -495,7 +495,16 @@ function clockList(title, key, labels, editable) {
   </section>`;
 }
 
-const currentClock = () => (state.data.clocks || []).find(x => x.id === state.clockId);
+const baseClock = () => (state.data.clocks || []).find(x => x.id === state.clockId);
+const currentClock = () => {   // the clock shown in the dialog: standard, or one of the xmas weeks (own id so its edits are stored separately)
+  const b = baseClock();
+  if (b && state.clockMode === 'xmas' && b.xmas) {
+    const x = b.xmas.find(w => w.week === state.xmasWeek) || b.xmas[0];
+    state.xmasWeek = x.week;
+    return { ...b, id: `${b.id}:xmas:${x.week}`, categories: x.categories, clock1: x.clock1, clock2: x.clock2, alt: undefined };
+  }
+  return b;
+};
 
 function pieSvg(title, list) {   // donut with one equal slice per position, in list order; fill is a presentation attribute (allowed by the CSP)
   const colors = state.data.clockColors, n = list.length, R = 50, r = 28, cx = 60, cy = 60;
@@ -528,9 +537,14 @@ function rotationHtml(c) {
 function renderClocks() {   // renders the clock of state.clockId into the clock dialog
   const c = currentClock();
   if (!c) return;
-  state.clockId = c.id;
+  const b = baseClock();
   const { c1, c2 } = clockLists(c);
   $('#clock-body').innerHTML = `
+    ${b.xmas ? `<div class="clock-mode" role="group" aria-label="Clock variant">
+      <button type="button" class="pill ${state.clockMode === 'std' ? 'on' : ''}" data-cmode="std" aria-pressed="${state.clockMode === 'std'}">Standard</button>
+      <button type="button" class="pill pill-xmas ${state.clockMode === 'xmas' ? 'on' : ''}" data-cmode="xmas" aria-pressed="${state.clockMode === 'xmas'}">Xmas</button>
+      ${state.clockMode === 'xmas' ? `<span class="cm-sep"></span>${b.xmas.map(w => `<button type="button" class="pill ${w.week === state.xmasWeek ? 'on' : ''}" data-cweek="${esc(w.week)}" aria-pressed="${w.week === state.xmasWeek}">${esc(w.week)}</button>`).join('')}` : ''}
+    </div>` : ''}
     <p class="clock-meta">${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
     <section class="fcard static" id="rot-card">${rotationHtml(c)}</section>
     <p class="hint">Change any position with its drop-down – the percentages and charts update automatically. Your changes are saved on this device.</p>
@@ -552,7 +566,7 @@ function renderClocks() {   // renders the clock of state.clockId into the clock
 function showClock(id) {
   const f = state.data.formats[id];
   if (!f || !f.clock) return;
-  state.clockId = f.clock;
+  state.clockId = f.clock; state.clockMode = 'std'; state.xmasWeek = null;
   $('#c-title').textContent = `${f.name} · Broadcast Clock`;
   renderClocks();
   $('#clockdlg').showModal();
@@ -706,10 +720,15 @@ function bind() {
       location.hash = '#formats'; renderFormats();
     }
   });
+  $('#clock-body').addEventListener('click', e => {
+    const m = e.target.closest('[data-cmode]'), w = e.target.closest('[data-cweek]');
+    if (m) { state.clockMode = m.dataset.cmode; renderClocks(); }
+    else if (w) { state.xmasWeek = w.dataset.cweek; renderClocks(); }
+  });
   $('#clock-body').addEventListener('change', e => { if (e.target.matches('select.cat')) onClockEdit(e.target); });
   $('#clock-body').addEventListener('click', e => {
     if (!e.target.closest('#clock-reset')) return;
-    delete state.clockEdits[state.clockId]; saveClockEdits(); renderClocks();
+    delete state.clockEdits[currentClock().id]; saveClockEdits(); renderClocks();
   });
   $('#list').addEventListener('keydown', e => {
     const item = e.target.closest('.item[data-id]');
