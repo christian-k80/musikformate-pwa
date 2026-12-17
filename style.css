@@ -344,3 +344,8 @@ select.cat option { background: #fff; color: #1b1b1b; }
 #p-seek::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .28); }
 #p-seek::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--player-track); }
 #p-seek::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; }
+
+/* HQ: dark yellow */
+:root { --hq: #a67c00; --hq-ink: #ffffff; }
+.tag.hq { background: var(--hq); color: var(--hq-ink); }
+.pill.pill-hq.on { background: var(--hq); border-color: var(--hq); color: var(--hq-ink); }

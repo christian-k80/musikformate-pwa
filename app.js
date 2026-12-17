@@ -25,7 +25,7 @@ const GROUP_LABEL = {
 
 const state = {
   data: null,
-  filters: { q: '', site: '', group: '', s5000: false },
+  filters: { q: '', site: '', group: '', s5000: false, hq: false },
   playing: null,
   collapsed: new Set(),     // cards the user has folded
   clockId: null,
@@ -194,13 +194,17 @@ function route() {
 
 const GROUP_ORDER = ['scheduled', 'random', 'fitness', 'seasonal', 'royalty-free', 'ai'];
 
+// HQ formats: the 3-digit format number starts with 7 (own number or the number of its HQ version)
+const isHQ = f => [f.number, f.hq && f.hq.number].some(n => /^7\d{2}(\D|$)/.test(String(n || '').trim()));
+
 function visibleFormats() {
-  const { q, site, group, s5000 } = state.filters;
+  const { q, site, group, s5000, hq } = state.filters;
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   return state.data.formats.filter(f => {
     if (site && f.site !== site) return false;
     if (group && f.group !== group) return false;
     if (s5000 && !/^yes/i.test(f.s5000)) return false;
+    if (hq && !isHQ(f)) return false;
     if (terms.length) {
       const hay = `${f.name} ${f.number} ${f.pool} ${f.notes} ${f.cycle} ${f.profile || ''} ${GROUP_LABEL[f.group]}`.toLowerCase();
       if (!terms.every(t => hay.includes(t))) return false;
@@ -216,7 +220,8 @@ function renderChips() {
   $('#site-chips').innerHTML = (sites.length > 1 ? ['', ...sites] : []).map(v => {
     const on = state.filters.site === v;
     return `<button class="pill ${on ? 'on' : ''}" data-site="${esc(v)}" aria-pressed="${on}" type="button">${v ? esc(v) : 'All sites'}</button>`;
-  }).join('') + `<button class="pill ${state.filters.s5000 ? 'on' : ''}" data-s5000="1" aria-pressed="${state.filters.s5000}" type="button">s5000</button>`;
+  }).join('') + `<button class="pill ${state.filters.s5000 ? 'on' : ''}" data-s5000="1" aria-pressed="${state.filters.s5000}" type="button">s5000</button>`
+    + `<button class="pill pill-hq ${state.filters.hq ? 'on' : ''}" data-hq="1" aria-pressed="${state.filters.hq}" type="button">HQ</button>`;
 }
 
 function itemHtml(f, running) {
@@ -280,7 +285,7 @@ function showDetail(id) {
     ['Date', f.date ? new Date(f.date).toLocaleDateString('en-GB') : '']
   ].filter(([, v]) => v);
   $('#d-body').innerHTML = `
-    <div class="tags"><span class="tag">${esc(GROUP_LABEL[f.group])}</span>${multiSite() ? `<span class="tag">${esc(f.site)}</span>` : ''}${yes ? '<span class="tag yes">s5000</span>' : ''}</div>
+    <div class="tags"><span class="tag">${esc(GROUP_LABEL[f.group])}</span>${multiSite() ? `<span class="tag">${esc(f.site)}</span>` : ''}${yes ? '<span class="tag yes">s5000</span>' : ''}${isHQ(f) ? '<span class="tag hq">HQ</span>' : ''}</div>
     <button class="btn" data-play="${f.id}" type="button">▶ Play sample</button>
     <dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ''}
@@ -676,6 +681,7 @@ function bind() {
   $('#site-chips').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if ('s5000' in b.dataset) state.filters.s5000 = !state.filters.s5000;
+    else if ('hq' in b.dataset) state.filters.hq = !state.filters.hq;
     else state.filters.site = b.dataset.site;
     renderFormats();
   });
@@ -689,7 +695,7 @@ function bind() {
     if (item) { toggleItem(item); return; }
     const go = e.target.closest('[data-goto]');
     if (go) {
-      state.filters = { q: go.dataset.goto, site: '', group: '', s5000: false };
+      state.filters = { q: go.dataset.goto, site: '', group: '', s5000: false, hq: false };
       $('#q').value = go.dataset.goto;
       location.hash = '#formats'; renderFormats();
     }
