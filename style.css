@@ -427,3 +427,15 @@ select.cat option { background: #fff; color: #1b1b1b; }
 .fp tr.hit td:not(.band) { outline: 0; }
 .fp thead th.fp-age, .fp thead th.fp-band { vertical-align: bottom; }
 @media (max-width: 560px) { .fp-wrap { max-height: calc(100vh - 260px); } }
+
+/* age range highlight: rows in range get the phase colours, the rest is dimmed */
+.fp { --c1: #7fd0e0; --c2: #f1805f; --c3: #ff8700; --c4: #f1805f; --c5: #7fd0e0; }
+.fp.filtering tbody tr:not(.hit) td:not(.band), .fp.filtering tbody tr:not(.hit) th { opacity: .4; }
+.fp tr.hit td.p1 { background: color-mix(in srgb, var(--c1) 42%, var(--surface)); }
+.fp tr.hit td.p2 { background: color-mix(in srgb, var(--c2) 38%, var(--surface)); }
+.fp tr.hit td.p3 { background: color-mix(in srgb, var(--c3) 42%, var(--surface)); }
+.fp tr.hit td.p4 { background: color-mix(in srgb, var(--c4) 38%, var(--surface)); }
+.fp tr.hit td.p5 { background: color-mix(in srgb, var(--c5) 42%, var(--surface)); }
+.fp tr.hit td:not(.band), .fp tr.hit th { color: var(--text); font-weight: 700; }
+.fp tr.hit th { background: var(--accent-soft); }
+.fp-input { width: 96px; }

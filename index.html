@@ -63,10 +63,13 @@
 
     <!-- FORMATIVE PERIOD -->
     <section id="view-formative" class="view" hidden>
-      <p class="fp-intro">Release years that shape a listener's musical taste, by age – as of <strong id="fp-year"></strong>. Enter an age to jump to its row.</p>
+      <p class="fp-intro">Release years that shape a listener's musical taste, by age – as of <strong id="fp-year"></strong>. Enter an age range to highlight the matching rows.</p>
       <div class="fp-find">
-        <label for="fp-age">Age</label>
-        <input id="fp-age" class="search fp-input" type="number" inputmode="numeric" min="13" max="86" placeholder="e.g. 32" autocomplete="off">
+        <label for="fp-from">Age from</label>
+        <input id="fp-from" class="search fp-input" type="number" inputmode="numeric" min="13" max="86" placeholder="e.g. 26" autocomplete="off">
+        <label for="fp-to">to</label>
+        <input id="fp-to" class="search fp-input" type="number" inputmode="numeric" min="13" max="86" placeholder="e.g. 38" autocomplete="off">
+        <button id="fp-clear" class="btn ghost small" type="button">Clear</button>
         <span id="fp-msg" class="hint" role="status"></span>
       </div>
       <div class="fp-wrap"><table id="fp-table" class="fp"></table></div>

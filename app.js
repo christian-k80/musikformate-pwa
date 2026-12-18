@@ -618,18 +618,30 @@ function renderFormative() {
   const head = F.phases.map((p, i) => `<th class="ph ph${i + 1}" scope="col"><strong>${esc(p.name)}</strong><span>${esc(p.years)}</span><em>${esc(p.desc)}</em></th>`).join('');
   let rows = '';
   for (let age = a0; age <= a1; age++) {
-    rows += `<tr data-age="${age}"><th scope="row">${age}</th>${age in spans ? `<td class="band" rowspan="${spans[age]}">${esc(F.bands[bandOf(age)])}</td>` : ''}${F.phases.map((p, i) => `<td>${esc(fpPeriod(age, i, F, year))}</td>`).join('')}</tr>`;
+    rows += `<tr data-age="${age}"><th scope="row">${age}</th>${age in spans ? `<td class="band" rowspan="${spans[age]}">${esc(F.bands[bandOf(age)])}</td>` : ''}${F.phases.map((p, i) => `<td class="p${i + 1}">${esc(fpPeriod(age, i, F, year))}</td>`).join('')}</tr>`;
   }
   $('#fp-table').innerHTML = `<thead><tr><th scope="col" class="fp-age">Age</th><th scope="col" class="fp-band">Age range</th>${head}</tr></thead><tbody>${rows}</tbody>`;
   $('#fp-year').textContent = year;
 }
 
-function highlightAge(v) {
-  document.querySelectorAll('#fp-table tr.hit').forEach(r => r.classList.remove('hit'));
-  const age = parseInt(v, 10);
-  const row = Number.isFinite(age) && $(`#fp-table tr[data-age="${age}"]`);
-  $('#fp-msg').textContent = v === '' || row ? '' : `Age ${v} is outside the table (${state.data.formative.ages[0]}–${state.data.formative.ages[1]}).`;
-  if (row) { row.classList.add('hit'); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+function highlightRange() {   // age range from / to (one value = one age): highlights the rows in the phase colours
+  const F = state.data.formative, [min, max] = F.ages;
+  let from = parseInt($('#fp-from').value, 10), to = parseInt($('#fp-to').value, 10);
+  const table = $('#fp-table'), msg = $('#fp-msg');
+  table.querySelectorAll('tr.hit').forEach(r => r.classList.remove('hit'));
+  table.classList.remove('filtering');
+  if (!Number.isFinite(from) && !Number.isFinite(to)) { msg.textContent = ''; return; }
+  if (!Number.isFinite(from)) from = to;
+  if (!Number.isFinite(to)) to = from;
+  if (from > to) [from, to] = [to, from];
+  from = Math.max(from, min); to = Math.min(to, max);
+  if (from > to) { msg.textContent = `Outside the table (ages ${min}–${max}).`; return; }
+  const rows = [];
+  for (let age = from; age <= to; age++) { const r = table.querySelector(`tr[data-age="${age}"]`); if (r) { r.classList.add('hit'); rows.push(r); } }
+  table.classList.add('filtering');
+  msg.textContent = from === to ? `Age ${from}` : `Ages ${from}–${to} (${rows.length} rows)`;
+  const wrap = table.parentElement;   // first highlighted row just below the sticky header
+  wrap.scrollTo({ top: Math.max(0, rows[0].offsetTop - table.tHead.offsetHeight - 4), behavior: 'smooth' });
 }
 
 /* ============================================================
@@ -708,7 +720,8 @@ function bind() {
   window.addEventListener('hashchange', route);
 
   $('#q').addEventListener('input', e => { state.filters.q = e.target.value; renderFormats(); });
-  $('#fp-age').addEventListener('input', e => highlightAge(e.target.value.trim()));
+  ['#fp-from', '#fp-to'].forEach(id => $(id).addEventListener('input', highlightRange));
+  $('#fp-clear').addEventListener('click', () => { $('#fp-from').value = ''; $('#fp-to').value = ''; highlightRange(); });
   $('#list').addEventListener('toggle', e => {           // remember folded cards
     const g = e.target.dataset && e.target.dataset.group;
     if (!g) return;
