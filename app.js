@@ -805,8 +805,13 @@ function bind() {
   $('#fp-langs').addEventListener('click', e => {
     const b = e.target.closest('[data-lang]'); if (!b) return;
     const l = b.dataset.lang;
-    if (state.langs.has(l)) state.langs.delete(l); else state.langs.add(l);
-    b.classList.toggle('on', state.langs.has(l)); b.setAttribute('aria-pressed', state.langs.has(l));
+    if (state.langs.has(l)) state.langs.delete(l);
+    else {
+      // English can be combined with one other language; the other languages exclude each other
+      if (l !== 'English') [...state.langs].forEach(x => { if (x !== 'English') state.langs.delete(x); });
+      state.langs.add(l);
+    }
+    document.querySelectorAll('#fp-langs [data-lang]').forEach(x => { const on = state.langs.has(x.dataset.lang); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
     updateSuggest();
   });
   $('#fp-clear').addEventListener('click', () => { $('#fp-from').value = ''; $('#fp-to').value = ''; highlightRange(); });
