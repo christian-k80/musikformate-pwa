@@ -29,6 +29,7 @@ const state = {
   playing: null,
   collapsed: new Set(),     // cards the user has folded
   clockId: null, clockMode: 'std', xmasWeek: null,
+  langs: new Set(['English']),   // languages selected for the format suggestions
   clockEdits: {},
   dir: null, dirMap: null,   // chosen sample folder (File System Access API) and its file index
   expanded: new Set(),      // formats opened inline (number / pool)
@@ -623,6 +624,7 @@ function renderFormative() {
   }
   $('#fp-table').innerHTML = `<thead><tr><th scope="col" class="fp-age">Age</th><th scope="col" class="fp-band">Age range</th>${head}</tr></thead><tbody>${rows}</tbody>`;
   $('#fp-year').textContent = year;
+  $('#fp-langs').innerHTML = (state.data.languages || ['English']).map(l => `<button type="button" class="pill ${state.langs.has(l) ? 'on' : ''}" data-lang="${esc(l)}" aria-pressed="${state.langs.has(l)}">${esc(l)}</button>`).join('');
   if (!$('#fp-phase').options.length) {
     $('#fp-phase').innerHTML = F.phases.map((p, i) => `<option value="${i}"${i === 2 ? ' selected' : ''}>${esc(p.name)} · ${esc(p.years)} · ${esc(p.desc)}</option>`).join('');
   }
@@ -679,13 +681,16 @@ function updateSuggest() {
   if (from > to) { box.hidden = true; return; }
   const phaseIdx = +$('#fp-phase').value, ph = state.data.formative.phases[phaseIdx];
   const win = targetWindow(from, to, phaseIdx);
-  const list = (state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id), m: clockMatch(c, win) }))
-    .filter(x => x.f).sort((a, b) => b.m.score - a.m.score || a.f.name.localeCompare(b.f.name));
+  // language rule: a format is only suggested if its language is selected (formats without a language of their own are English)
+  const rated = (state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id), m: clockMatch(c, win) })).filter(x => x.f);
+  const list = rated.filter(x => state.langs.has(x.f.lang || 'English'))
+    .sort((a, b) => b.m.score - a.m.score || a.f.name.localeCompare(b.f.name));
   const pf = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
   box.hidden = false;
   box.innerHTML = `<h3>Suggested formats</h3>
     <p class="hint">${from === to ? `Age ${from}` : `Ages ${from}–${to}`} · ${esc(ph.name)} (${esc(ph.desc)}) → focus on tracks from <strong>${win[0]}${win[1] > win[0] ? '–' + win[1] : ''}</strong>.
     The match is the share of a format's broadcast clock (Clock 1 and 2, standard clock incl. your changes) whose release period lies in these years. NM and AC count like category A0 (current titles), PM categories are ignored, categories without a known release period count as no match.</p>
+    ${list.length ? '' : '<p class="hint"><strong>No format matches the selected language(s).</strong></p>'}
     <ol class="sg-list">${list.map(({ f, m }, i) => `<li class="${i === 0 && m.score > 0 ? 'top' : ''}">
       <button type="button" class="sg-row" data-clock-open="${f.id}" aria-label="${esc(f.name)}: ${pf.format(m.score * 100)} % match, open broadcast clock">
         <span class="sg-name">${esc(f.name)}</span>
@@ -694,7 +699,7 @@ function updateSuggest() {
       </button>
       <span class="sg-detail">${m.hits.length ? m.hits.map(h => `${esc(h.label)} (${pf.format(h.share)} %${h.frac < 1 ? ', partly' : ''})`).join(' · ') : 'No category lies in these years.'}</span>
     </li>`).join('')}</ol>
-    <p class="hint">Only formats with a broadcast clock (${list.length} of ${state.data.formats.length}) can be rated. Tap a format to open its clock.</p>`;
+    <p class="hint">Only formats with a broadcast clock (${rated.length} of ${state.data.formats.length}) can be rated${list.length < rated.length ? `; ${rated.length - list.length} not shown because of the language selection` : ''}. Tap a format to open its clock.</p>`;
   box.querySelectorAll('[data-w]').forEach(el => el.style.setProperty('--w', el.dataset.w + '%'));
 }
 
@@ -797,6 +802,13 @@ function bind() {
   $('#q').addEventListener('input', e => { state.filters.q = e.target.value; renderFormats(); });
   ['#fp-from', '#fp-to'].forEach(id => $(id).addEventListener('input', highlightRange));
   $('#fp-phase').addEventListener('change', updateSuggest);
+  $('#fp-langs').addEventListener('click', e => {
+    const b = e.target.closest('[data-lang]'); if (!b) return;
+    const l = b.dataset.lang;
+    if (state.langs.has(l)) state.langs.delete(l); else state.langs.add(l);
+    b.classList.toggle('on', state.langs.has(l)); b.setAttribute('aria-pressed', state.langs.has(l));
+    updateSuggest();
+  });
   $('#fp-clear').addEventListener('click', () => { $('#fp-from').value = ''; $('#fp-to').value = ''; highlightRange(); });
   $('#list').addEventListener('toggle', e => {           // remember folded cards
     const g = e.target.dataset && e.target.dataset.group;

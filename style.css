@@ -455,3 +455,7 @@ select.cat option { background: #fff; color: #1b1b1b; }
 .sg .bar i { background: var(--accent); }
 .sg-detail { display: block; margin-top: 4px; color: var(--muted); font-size: .8rem; }
 @media (max-width: 560px) { .sg-row { grid-template-columns: 1fr 3.2em; } .sg-row .bar { grid-column: 1 / -1; } }
+
+.fp-lbl { font-weight: 600; }
+.fp-langs { display: flex; flex-wrap: wrap; gap: 8px; }
+.fp-langs .pill { font-size: .85rem; min-height: 32px; padding: 4px 14px; }
