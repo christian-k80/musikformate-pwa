@@ -630,7 +630,13 @@ function renderFormative() {
 
 /* ---- format suggestions: how much of a format's broadcast clock falls into the years the target group grew up with ---- */
 
-function catYears(label) {   // release period of a clock category: "A1 - 2019-2021" -> [2019, 2021], "N - 90s" -> [1990, 1999]; null = no period
+function catYears(label, c) {   // release period of a clock category; null = unknown, 'ignore' = not rated
+  const R = state.data.clockRules || {}, code = catCode(label), year = new Date().getFullYear();
+  if ((R.ignore || []).includes(code)) return 'ignore';
+  const own = R.periods && R.periods[c.id] && R.periods[c.id][code];
+  if (own) return [own[0], own[1] == null ? year : own[1]];
+  const alias = R.alias && R.alias[code];   // e.g. NM / AC = current titles = the clock's A0 category
+  if (alias) { const t = c.categories.find(x => catCode(x) === alias); return t ? catYears(t, { ...c, id: null }) : null; }
   let m = /(\d{4})\s*-\s*(\d{4})\s*$/.exec(label);
   if (m) return [+m[1], +m[2]];
   m = /-\s*(\d{2})s\s*$/.exec(label);
@@ -645,11 +651,12 @@ function targetWindow(from, to, phaseIdx) {   // release years of the chosen pha
 }
 
 function clockMatch(c, win) {
-  const { c1, c2 } = clockLists(c), all = [...c1, ...c2], n = all.length;
+  const { c1, c2 } = clockLists(c);
+  const all = [...c1, ...c2].filter(l => catYears(l, c) !== 'ignore'), n = all.length;   // ignored categories do not count at all
   const per = {};   // label -> {count, frac}
   let score = 0, undated = 0;
   for (const label of all) {
-    const y = catYears(label);
+    const y = catYears(label, c);
     per[label] = per[label] || { count: 0, frac: 0 };
     per[label].count++;
     if (!y) { undated++; continue; }
@@ -678,7 +685,7 @@ function updateSuggest() {
   box.hidden = false;
   box.innerHTML = `<h3>Suggested formats</h3>
     <p class="hint">${from === to ? `Age ${from}` : `Ages ${from}–${to}`} · ${esc(ph.name)} (${esc(ph.desc)}) → focus on tracks from <strong>${win[0]}${win[1] > win[0] ? '–' + win[1] : ''}</strong>.
-    The match is the share of a format's broadcast clock (Clock 1 and 2, standard clock incl. your changes) whose release period lies in these years. Categories without a release period (e.g. NM, AC, PM) count as no match.</p>
+    The match is the share of a format's broadcast clock (Clock 1 and 2, standard clock incl. your changes) whose release period lies in these years. NM and AC count like category A0 (current titles), PM categories are ignored, categories without a known release period count as no match.</p>
     <ol class="sg-list">${list.map(({ f, m }, i) => `<li class="${i === 0 && m.score > 0 ? 'top' : ''}">
       <button type="button" class="sg-row" data-clock-open="${f.id}" aria-label="${esc(f.name)}: ${pf.format(m.score * 100)} % match, open broadcast clock">
         <span class="sg-name">${esc(f.name)}</span>
