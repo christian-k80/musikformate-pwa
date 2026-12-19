@@ -186,6 +186,7 @@ function route() {
     if (t === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   document.title = `${TAB_TITLE[tab]} – P.O.S. Music Formats`;
+  if (tab === 'formative' && state.data) updateSuggest();   // clock edits may have changed the figures
 }
 
 /* ============================================================
@@ -622,9 +623,76 @@ function renderFormative() {
   }
   $('#fp-table').innerHTML = `<thead><tr><th scope="col" class="fp-age">Age</th><th scope="col" class="fp-band">Age range</th>${head}</tr></thead><tbody>${rows}</tbody>`;
   $('#fp-year').textContent = year;
+  if (!$('#fp-phase').options.length) {
+    $('#fp-phase').innerHTML = F.phases.map((p, i) => `<option value="${i}"${i === 2 ? ' selected' : ''}>${esc(p.name)} · ${esc(p.years)} · ${esc(p.desc)}</option>`).join('');
+  }
 }
 
-function highlightRange() {   // age range from / to (one value = one age): highlights the rows in the phase colours
+/* ---- format suggestions: how much of a format's broadcast clock falls into the years the target group grew up with ---- */
+
+function catYears(label) {   // release period of a clock category: "A1 - 2019-2021" -> [2019, 2021], "N - 90s" -> [1990, 1999]; null = no period
+  let m = /(\d{4})\s*-\s*(\d{4})\s*$/.exec(label);
+  if (m) return [+m[1], +m[2]];
+  m = /-\s*(\d{2})s\s*$/.exec(label);
+  if (m) { const y = (+m[1] >= 30 ? 1900 : 2000) + +m[1]; return [y, y + 9]; }
+  return null;
+}
+
+function targetWindow(from, to, phaseIdx) {   // release years of the chosen phase, for the youngest to the oldest age of the range
+  const F = state.data.formative, year = new Date().getFullYear(), ph = F.phases;
+  const end = phaseIdx + 1 < ph.length ? ph[phaseIdx + 1].start : F.lastEnd;
+  return [year - to + ph[phaseIdx].start, Math.min(year, year - from + end)];
+}
+
+function clockMatch(c, win) {
+  const { c1, c2 } = clockLists(c), all = [...c1, ...c2], n = all.length;
+  const per = {};   // label -> {count, frac}
+  let score = 0, undated = 0;
+  for (const label of all) {
+    const y = catYears(label);
+    per[label] = per[label] || { count: 0, frac: 0 };
+    per[label].count++;
+    if (!y) { undated++; continue; }
+    const ov = Math.max(0, Math.min(y[1], win[1]) - Math.max(y[0], win[0]) + 1) / (y[1] - y[0] + 1);
+    per[label].frac = ov; score += ov;
+  }
+  const hits = Object.entries(per).filter(([, v]) => v.frac > 0).sort((a, b) => b[1].count * b[1].frac - a[1].count * a[1].frac);
+  return { score: score / n, undated: undated / n, hits: hits.map(([l, v]) => ({ label: l, share: v.count / n * 100, frac: v.frac })) };
+}
+
+function updateSuggest() {
+  const box = $('#fp-suggest');
+  let from = parseInt($('#fp-from').value, 10), to = parseInt($('#fp-to').value, 10);
+  if (!Number.isFinite(from) && !Number.isFinite(to)) { box.hidden = true; return; }
+  if (!Number.isFinite(from)) from = to;
+  if (!Number.isFinite(to)) to = from;
+  if (from > to) [from, to] = [to, from];
+  const [min, max] = state.data.formative.ages;
+  from = Math.max(from, min); to = Math.min(to, max);
+  if (from > to) { box.hidden = true; return; }
+  const phaseIdx = +$('#fp-phase').value, ph = state.data.formative.phases[phaseIdx];
+  const win = targetWindow(from, to, phaseIdx);
+  const list = (state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id), m: clockMatch(c, win) }))
+    .filter(x => x.f).sort((a, b) => b.m.score - a.m.score || a.f.name.localeCompare(b.f.name));
+  const pf = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+  box.hidden = false;
+  box.innerHTML = `<h3>Suggested formats</h3>
+    <p class="hint">${from === to ? `Age ${from}` : `Ages ${from}–${to}`} · ${esc(ph.name)} (${esc(ph.desc)}) → focus on tracks from <strong>${win[0]}${win[1] > win[0] ? '–' + win[1] : ''}</strong>.
+    The match is the share of a format's broadcast clock (Clock 1 and 2, standard clock incl. your changes) whose release period lies in these years. Categories without a release period (e.g. NM, AC, PM) count as no match.</p>
+    <ol class="sg-list">${list.map(({ f, m }, i) => `<li class="${i === 0 && m.score > 0 ? 'top' : ''}">
+      <button type="button" class="sg-row" data-clock-open="${f.id}" aria-label="${esc(f.name)}: ${pf.format(m.score * 100)} % match, open broadcast clock">
+        <span class="sg-name">${esc(f.name)}</span>
+        <span class="sg-pct">${pf.format(m.score * 100)} %</span>
+        <span class="bar"><i data-w="${(m.score * 100).toFixed(1)}"></i></span>
+      </button>
+      <span class="sg-detail">${m.hits.length ? m.hits.map(h => `${esc(h.label)} (${pf.format(h.share)} %${h.frac < 1 ? ', partly' : ''})`).join(' · ') : 'No category lies in these years.'}</span>
+    </li>`).join('')}</ol>
+    <p class="hint">Only formats with a broadcast clock (${list.length} of ${state.data.formats.length}) can be rated. Tap a format to open its clock.</p>`;
+  box.querySelectorAll('[data-w]').forEach(el => el.style.setProperty('--w', el.dataset.w + '%'));
+}
+
+function highlightRange() {
+  updateSuggest();   // age range from / to (one value = one age): highlights the rows in the phase colours
   const F = state.data.formative, [min, max] = F.ages;
   let from = parseInt($('#fp-from').value, 10), to = parseInt($('#fp-to').value, 10);
   const table = $('#fp-table'), msg = $('#fp-msg');
@@ -721,6 +789,7 @@ function bind() {
 
   $('#q').addEventListener('input', e => { state.filters.q = e.target.value; renderFormats(); });
   ['#fp-from', '#fp-to'].forEach(id => $(id).addEventListener('input', highlightRange));
+  $('#fp-phase').addEventListener('change', updateSuggest);
   $('#fp-clear').addEventListener('click', () => { $('#fp-from').value = ''; $('#fp-to').value = ''; highlightRange(); });
   $('#list').addEventListener('toggle', e => {           // remember folded cards
     const g = e.target.dataset && e.target.dataset.group;
