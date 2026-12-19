@@ -29,7 +29,7 @@ const state = {
   playing: null,
   collapsed: new Set(),     // cards the user has folded
   clockId: null, clockMode: 'std', xmasWeek: null,
-  langs: new Set(['English']),   // languages selected for the format suggestions
+  langs: new Set(),   // optional extra language for the format suggestions (all formats have English titles, so English is always included)
   clockEdits: {},
   dir: null, dirMap: null,   // chosen sample folder (File System Access API) and its file index
   expanded: new Set(),      // formats opened inline (number / pool)
@@ -624,7 +624,7 @@ function renderFormative() {
   }
   $('#fp-table').innerHTML = `<thead><tr><th scope="col" class="fp-age">Age</th><th scope="col" class="fp-band">Age range</th>${head}</tr></thead><tbody>${rows}</tbody>`;
   $('#fp-year').textContent = year;
-  $('#fp-langs').innerHTML = (state.data.languages || ['English']).map(l => `<button type="button" class="pill ${state.langs.has(l) ? 'on' : ''}" data-lang="${esc(l)}" aria-pressed="${state.langs.has(l)}">${esc(l)}</button>`).join('');
+  $('#fp-langs').innerHTML = (state.data.languages || []).filter(l => l !== 'English').map(l => `<button type="button" class="pill ${state.langs.has(l) ? 'on' : ''}" data-lang="${esc(l)}" aria-pressed="${state.langs.has(l)}">${esc(l)}</button>`).join('');
   if (!$('#fp-phase').options.length) {
     $('#fp-phase').innerHTML = F.phases.map((p, i) => `<option value="${i}"${i === 2 ? ' selected' : ''}>${esc(p.name)} · ${esc(p.years)} · ${esc(p.desc)}</option>`).join('');
   }
@@ -681,9 +681,9 @@ function updateSuggest() {
   if (from > to) { box.hidden = true; return; }
   const phaseIdx = +$('#fp-phase').value, ph = state.data.formative.phases[phaseIdx];
   const win = targetWindow(from, to, phaseIdx);
-  // language rule: a format is only suggested if its language is selected (formats without a language of their own are English)
+  // language rule: formats with English titles are always suggested; country formats only if their language is selected
   const rated = (state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id), m: clockMatch(c, win) })).filter(x => x.f);
-  const list = rated.filter(x => (x.f.langs || ['English']).some(l => state.langs.has(l)))
+  const list = rated.filter(x => { const fl = x.f.langs || ['English']; return fl.includes('English') || fl.some(l => state.langs.has(l)); })
     .sort((a, b) => b.m.score - a.m.score || a.f.name.localeCompare(b.f.name));
   const pf = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
   box.hidden = false;
@@ -805,12 +805,10 @@ function bind() {
   $('#fp-langs').addEventListener('click', e => {
     const b = e.target.closest('[data-lang]'); if (!b) return;
     const l = b.dataset.lang;
-    if (state.langs.has(l)) state.langs.delete(l);
-    else {
-      // English can be combined with one other language; the other languages exclude each other
-      if (l !== 'English') [...state.langs].forEach(x => { if (x !== 'English') state.langs.delete(x); });
-      state.langs.add(l);
-    }
+    // only one extra language at a time; clicking it again switches it off
+    const was = state.langs.has(l);
+    state.langs.clear();
+    if (!was) state.langs.add(l);
     document.querySelectorAll('#fp-langs [data-lang]').forEach(x => { const on = state.langs.has(x.dataset.lang); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
     updateSuggest();
   });
