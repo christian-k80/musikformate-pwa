@@ -683,7 +683,7 @@ function updateSuggest() {
   const win = targetWindow(from, to, phaseIdx);
   // language rule: a format is only suggested if its language is selected (formats without a language of their own are English)
   const rated = (state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id), m: clockMatch(c, win) })).filter(x => x.f);
-  const list = rated.filter(x => state.langs.has(x.f.lang || 'English'))
+  const list = rated.filter(x => (x.f.langs || ['English']).some(l => state.langs.has(l)))
     .sort((a, b) => b.m.score - a.m.score || a.f.name.localeCompare(b.f.name));
   const pf = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
   box.hidden = false;
