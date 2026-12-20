@@ -473,7 +473,8 @@ select.cat option { background: #fff; color: #1b1b1b; }
 .i-links .linkbtn + .linkbtn { margin-left: .6em; }
 /* ... and in fixed columns between name and title count on wide screens (always visible, no click needed) */
 @media (min-width: 901px) {
-  .item { display: grid; grid-template-columns: 34px minmax(140px, 1.3fr) 5.5em minmax(110px, 1fr) 14em 7.5em; align-items: center; column-gap: 14px; }
+  :root { --cols: 34px minmax(140px, 1.3fr) 5.5rem minmax(110px, 1fr) 17rem 7.5rem; }
+  .item { display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: 14px; }
   .item .item-main, .item .item-sub { display: contents; }
   .item:not(.open) .item-sub { display: contents; }
   .item-sub > span { min-width: 0; }
@@ -482,4 +483,9 @@ select.cat option { background: #fff; color: #1b1b1b; }
   .i-num, .i-pool { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
   .i-links { font-size: .85rem; white-space: nowrap; }
   .item-end { text-align: right; }
+  .i-links .linkbtn + .linkbtn { margin-left: 2.4em; }
+  .fhead { display: grid; grid-template-columns: var(--cols); column-gap: 14px; padding: 8px 6px 6px; border-bottom: 1px solid var(--border); font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .fhead span:last-child { text-align: right; }
 }
+.fhead { display: none; }
+@media (min-width: 901px) { .fhead { display: grid; } }

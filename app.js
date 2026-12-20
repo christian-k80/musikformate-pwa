@@ -440,7 +440,7 @@ const formatWeight = f => { const m = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(String(f.
 function cardHtml(g, items, running) {
   return `<details class="fcard" data-group="${g}" ${state.collapsed.has(g) ? '' : 'open'}>
     <summary><span class="fc-title">${CARD_TITLE[g]}</span><span class="fc-count">${items.reduce((n, f) => n + formatWeight(f), 0)}</span></summary>
-    <div class="fbody">${items.map(f => itemHtml(f, running)).join('')}</div>
+    <div class="fbody"><div class="fhead" aria-hidden="true"><span></span><span>Name</span><span>Number</span><span>Pool</span><span></span><span>Tracks</span></div>${items.map(f => itemHtml(f, running)).join('')}</div>
   </details>`;
 }
 
