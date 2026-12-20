@@ -418,11 +418,11 @@ function renderChips() {
 
 function itemHtml(f, running) {
   const playing = state.playing && state.playing.id === f.id;
-  const sub = [f.number ? '#' + f.number : '', f.pool, multiSite() ? f.site : ''].filter(Boolean).map(esc).join(' · ');
   const open = state.expanded.has(f.id);
+  const pool = [f.pool, multiSite() ? f.site : ''].filter(Boolean).map(esc).join(' · ');
   return `<div class="item ${playing ? 'playing' : ''} ${open ? 'open' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-expanded="${open}" aria-label="${esc(f.name)}, show number and pool">
     <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? ICON.pause : ICON.play}</button>
-    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}${sub ? ' · ' : ''}<button type="button" class="linkbtn" data-detail="${f.id}">More details</button>${` · <button type="button" class="linkbtn" data-clock-open="${f.id}">Broadcast Clock</button>`}</div></div>
+    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub"><span class="i-num">${f.number ? '#' + esc(f.number) : ''}</span><span class="i-pool">${pool}</span><span class="i-links"><button type="button" class="linkbtn" data-detail="${f.id}">More details</button><button type="button" class="linkbtn" data-clock-open="${f.id}">Broadcast Clock</button></span></div></div>
     <div class="item-end">${f.tracks != null ? `<strong>${nf.format(f.tracks)}</strong>tracks` : ''}</div>
   </div>`;
 }

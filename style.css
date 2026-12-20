@@ -466,3 +466,20 @@ select.cat option { background: #fff; color: #1b1b1b; }
 .pools.meta { margin: 0 0 14px; padding-top: 8px; border-top: 0; }
 
 #clock-body .fp-find label { display: inline-flex; align-items: center; gap: 8px; }
+
+/* number, pool and links: separated by dots on narrow screens (shown after a click) ... */
+.item-sub > span:empty { display: none; }
+.item-sub > span:not(:empty) ~ span:not(:empty)::before { content: " · "; }
+.i-links .linkbtn + .linkbtn { margin-left: .6em; }
+/* ... and in fixed columns between name and title count on wide screens (always visible, no click needed) */
+@media (min-width: 901px) {
+  .item { display: grid; grid-template-columns: 34px minmax(140px, 1.3fr) 5.5em minmax(110px, 1fr) 14em 7.5em; align-items: center; column-gap: 14px; }
+  .item .item-main, .item .item-sub { display: contents; }
+  .item:not(.open) .item-sub { display: contents; }
+  .item-sub > span { min-width: 0; }
+  .item-sub > span:empty { display: block; }                      /* keep the columns aligned when a value is missing */
+  .item-sub > span:not(:empty) ~ span:not(:empty)::before { content: none; }
+  .i-num, .i-pool { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+  .i-links { font-size: .85rem; white-space: nowrap; }
+  .item-end { text-align: right; }
+}
