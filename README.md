@@ -35,7 +35,7 @@ Die MP3s liegen **nicht** im Repository. Im Tab "Formats" wählst du einmal den 
 
 Im Tab **Formative Period** werden unter „Track metadata (CSV)“ die Format-Exporte importiert (eine Datei pro Format, mehrere Dateien
 lassen sich gleichzeitig wählen). Erwartetes Layout der Exporte: ohne Kopfzeile, Semikolon-getrennt, eine Zeile pro Titel:
-`Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender`.
+`Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender` und optional als letzte Spalte `Language` (D/E/F/I/S = German/English/French/Italian/Spanish).
 
 - Genres, Moods, Key, Energy und Gender stehen im Export als Codes und werden beim Import entschlüsselt (Tabellen siehe `app_metadata.txt`;
   Groß-/Kleinschreibung zählt: Genre `f` = Funk, `F` = Folk). Energy 1–9, `0` = Maximum (zählt als 10). Gender: `F`/`D` (Duet) zählen als Female, `M` als Male.
@@ -43,7 +43,8 @@ lassen sich gleichzeitig wählen). Erwartetes Layout der Exporte: ohne Kopfzeile
   ersetzt es seine alten Titel; andere Formate bleiben erhalten.
 - Alternativ funktionieren auch Dateien mit Kopfzeile und Klartext-Werten (Spaltennamen englisch oder deutsch; Genres/Moods mit `|` trennen);
   siehe „Download template“.
-- Titel gesamt und Titel pro Kategorie werden aus den Zeilen gezählt und im Detail-Dialog des Formats angezeigt.
+- Titel gesamt und Titel pro Kategorie werden aus den Zeilen gezählt und im Detail-Dialog des Formats angezeigt. Der Zeitraum einer Kategorie
+  (z. B. `P 2001–2011`) ergibt sich aus dem ältesten und jüngsten Release-Jahr der Titel dieser Kategorie im Export.
 - Die Daten werden **nur im Browser dieses Geräts** (IndexedDB) gespeichert – nie hochgeladen, nie im Repository.
   „Remove metadata“ löscht sie wieder.
 - Formatvorschläge: Sind Genres/Moods ausgewählt, wird ein Format nur vorgeschlagen, wenn es Titel aus dem Zielzeitraum

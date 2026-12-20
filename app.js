@@ -212,7 +212,8 @@ const META_COLS = {
   mood: ['mood', 'moods', 'stimmung'],
   key: ['key', 'tonart'],
   energy: ['energy', 'energie'],
-  gender: ['gender', 'geschlecht']
+  gender: ['gender', 'geschlecht'],
+  language: ['language', 'sprache', 'lang']
 };
 // gender of the artist: Duet counts as Female; anything else that is not recognised stays empty
 const GENDER = { female: 'Female', f: 'Female', weiblich: 'Female', w: 'Female', d: 'Female', duet: 'Female', duett: 'Female', male: 'Male', m: 'Male', mannlich: 'Male', maennlich: 'Male' };
@@ -244,7 +245,8 @@ const MM_MOODS = { h: 'Happy', m: 'Uplifting', e: 'Energetic', c: 'Chill', l: 'S
 const MM_KEYS = { '1A': 'A-Flat Minor', '2A': 'E-Flat Minor', '3A': 'B-Flat Minor', '4A': 'F Minor', '5A': 'C Minor', '6A': 'G Minor', '7A': 'D Minor', '8A': 'A Minor', '9A': 'E Minor', '10A': 'B Minor', '11A': 'F-Sharp Minor', '12A': 'D-Flat Minor',
   '1B': 'B Major', '2B': 'F-Sharp Major', '3B': 'D-Sharp Major', '4B': 'A-Flat Major', '5B': 'E-Flat Major', '6B': 'B-Flat Major', '7B': 'F Major', '8B': 'C Major', '9B': 'G Major', '10B': 'D Major', '11B': 'A Major', '12B': 'E Major' };
 // export layout without header row: Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender
-const MM_COLS = ['format', 'category', 'title', 'artist', 'release', 'genre', 'mood', 'key', 'energy', 'gender'];
+const MM_COLS = ['format', 'category', 'title', 'artist', 'release', 'genre', 'mood', 'key', 'energy', 'gender', 'language'];   // language: optional last column
+const MM_LANG = { d: 'German', deutsch: 'German', german: 'German', e: 'English', englisch: 'English', english: 'English', f: 'French', franzosisch: 'French', french: 'French', i: 'Italian', italienisch: 'Italian', italian: 'Italian', s: 'Spanish', spanisch: 'Spanish', spanish: 'Spanish' };
 
 function parseMeta(rows) {
   if (!rows.length) return { error: 'The file is empty.' };
@@ -256,7 +258,7 @@ function parseMeta(rows) {
   const codes = !withHeader;   // no header row: fixed export layout with one-letter codes
   if (withHeader) body = rows.slice(1);
   else {
-    if (rows[0].length < MM_COLS.length) return { error: `Unknown layout: the file has no header row and only ${rows[0].length} columns (expected ${MM_COLS.length}: Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender).` };
+    if (rows[0].length < MM_COLS.length - 1) return { error: `Unknown layout: the file has no header row and only ${rows[0].length} columns (expected ${MM_COLS.length - 1}: Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender, optionally followed by Language).` };
     MM_COLS.forEach((k, n) => { ix[k] = n; });
   }
   if (!body.length) return { error: 'The file has no data rows.' };
@@ -271,7 +273,7 @@ function parseMeta(rows) {
     return [...new Set(String(v || '').split(/[|;,]/).map(x => x.trim()).filter(Boolean).map(x => label(kind, x)))];
   };
   const names = {}, tracks = [];
-  let noFormat = 0, noRelease = 0, badGender = 0;
+  let noFormat = 0, noRelease = 0, badGender = 0, badLang = 0;
   for (const r of body) {
     const get = k => (ix[k] >= 0 ? String(r[ix[k]] ?? '').trim() : '');
     const fn = get('format');
@@ -283,13 +285,15 @@ function parseMeta(rows) {
     if (codes && e === 0) e = 10;   // export scale 1–9, 0 = maximum
     const gv = get('gender'), gender = GENDER[plain(gv)] || '';
     if (gv && !gender) badGender++;
+    const lv = get('language'), lang = MM_LANG[plain(lv)] || '';
+    if (lv && !lang) badLang++;
     let key = get('key');
     if (codes && key) { if (MM_KEYS[key.toUpperCase()]) key = `${key.toUpperCase()} (${MM_KEYS[key.toUpperCase()]})`; else badCode++; }
-    tracks.push({ f: fk, c: get('category'), t: get('title'), a: get('artist'), s: gender, y: years.length ? [Math.min(...years), Math.max(...years)] : null,
+    tracks.push({ f: fk, c: get('category'), t: get('title'), a: get('artist'), s: gender, l: lang, y: years.length ? [Math.min(...years), Math.max(...years)] : null,
       g: list('g', get('genre')), m: list('m', get('mood')), k: key, e: Number.isFinite(e) ? e : null });
   }
   if (!tracks.length) return { error: 'No usable rows found (the Format column is empty).' };
-  return { names, tracks, noFormat, noRelease, badGender, badCode, layout: withHeader ? 'header' : 'export' };
+  return { names, tracks, noFormat, noRelease, badGender, badCode, badLang, layout: withHeader ? 'header' : 'export' };
 }
 
 function setMeta(obj) {   // index the imported titles by format (format name, or the name of its broadcast clock; "… HQ" duplicates are ignored)
@@ -321,7 +325,11 @@ function metaStats(f) {   // numbers for the detail dialog
   const years = t.filter(x => x.y).flatMap(x => x.y), en = t.filter(x => x.e != null).map(x => x.e);
   return {
     total: t.length,
-    cats: topN(t.map(x => x.c || '–'), 99),
+    cats: topN(t.map(x => x.c || '–'), 99).map(([c, n]) => {   // the period of a category is read from its oldest and youngest title
+      const y = t.filter(x => (x.c || '–') === c && x.y).flatMap(x => x.y);
+      return [y.length ? `${c} ${Math.min(...y)}–${Math.max(...y)}` : c, n];
+    }),
+    langs: topN(t.map(x => x.l).filter(Boolean), 3), nLang: t.filter(x => x.l).length,
     from: years.length ? Math.min(...years) : null, to: years.length ? Math.max(...years) : null,
     energy: en.length ? en.reduce((a, b) => a + b, 0) / en.length : null,
     artists: topN(t.map(x => x.a).filter(Boolean), 5), gender: topN(t.map(x => x.s).filter(Boolean), 2), nGender: t.filter(x => x.s).length,
@@ -367,11 +375,11 @@ async function loadMeta() {
 
 async function importMeta(files) {   // one export file per format; formats in the new files replace their old titles, all other formats stay
   const done = [], problems = [];
-  let noRelease = 0, badGender = 0, badCode = 0;
+  let noRelease = 0, badGender = 0, badCode = 0, badLang = 0;
   for (const file of files) {
     const res = parseMeta(parseCsvText(decodeCsv(await file.arrayBuffer())));
     if (res.error) { problems.push(`${esc(file.name)}: ${res.error}`); continue; }
-    done.push({ file, res }); noRelease += res.noRelease; badGender += res.badGender; badCode += res.badCode;
+    done.push({ file, res }); noRelease += res.noRelease; badGender += res.badGender; badCode += res.badCode; badLang += res.badLang;
   }
   if (!done.length) { showMessage('Import failed', problems.join('<br>')); return; }
   const fresh = new Set(done.flatMap(d => Object.keys(d.res.names)));
@@ -389,6 +397,7 @@ async function importMeta(files) {   // one export file per format; formats in t
     + (problems.length ? `<br>${problems.join('<br>')}` : '')
     + (badCode ? ` ${nf.format(badCode)} unknown genre / mood / key codes were skipped.` : '')
     + (badGender ? ` ${nf.format(badGender)} rows have an unknown gender value (expected F, M or D / Female, Male, Duet) and are not counted in the gender split.` : '')
+    + (badLang ? ` ${nf.format(badLang)} rows have an unknown language code (expected D, E, F, I or S) and are not counted in the language split.` : '')
     + (noRelease ? ` ${nf.format(noRelease)} rows have no release year and are never counted as being from the target years.` : '')
     + (stored ? ' The data stays on this device.' : ' It could not be saved on this device and is lost when you reload.'));
 }
@@ -525,6 +534,7 @@ function metaHtml(f) {   // titles per format and category from the imported CSV
     ['Release', m.from != null ? (m.from === m.to ? String(m.from) : `${m.from}–${m.to}`) : ''],
     ['Energy (avg., 1–10)', m.energy != null ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(m.energy) : ''],
     ['Gender', m.nGender ? m.gender.map(([v, n]) => `${esc(v)} ${new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(n / m.nGender * 100)} %`).join(' · ') : ''],
+    ['Language', m.nLang ? m.langs.map(([v, n]) => `${esc(v)} ${new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(n / m.nLang * 100)} %`).join(' · ') : ''],
     ['Top artists', top(m.artists)],
     ['Keys', top(m.keys)], ['Genres', top(m.genres)], ['Moods', top(m.moods)]
   ].filter(([, v]) => v);
