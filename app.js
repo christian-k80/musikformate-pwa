@@ -31,6 +31,8 @@ const state = {
   clockId: null, clockMode: 'std', xmasWeek: null,
   langs: new Set(),   // optional extra language for the format suggestions (all formats have English titles, so English is always included)
   clockEdits: {},
+  meta: null, metaIdx: null,      // imported track metadata (device-local) and its index by format id
+  genres: new Set(), moods: new Set(),   // genre / mood selection for the format suggestions
   dir: null, dirMap: null,   // chosen sample folder (File System Access API) and its file index
   expanded: new Set(),      // formats opened inline (number / pool)
   bound: false
@@ -125,6 +127,7 @@ function startApp(data) {
   if (!state.bound) { bind(); state.bound = true; }
   state.clockEdits = loadClockEdits();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch { /* optional: keep saved clock changes from being evicted */ }
+  loadMeta();
   loadDir().then(h => { if (h && h.kind === 'directory') { state.dir = h; } updateSampleBar(); });
   renderFormats(); renderFormative(); renderCalc(); route();
 }
@@ -171,6 +174,191 @@ async function importCsv(file) {
   applyPoolOverrides();
   renderFormats();
   showMessage('Pool data updated', `${Object.keys(map).length} rows read. Pool and track counts have been updated on this device.`);
+}
+
+/* ============================================================
+   Track metadata (CSV import, device-local)
+   One row per title. Columns (header names in English or German, any order, only "Format" is required):
+   Format; Category; Title; Release; Genres; Moods; Key; Energy
+   Genres / moods: several values separated by | , or ;  –  Release: year, date or period (e.g. 2011-2013).
+   The data is kept in IndexedDB on this device only (never uploaded, never part of the repository).
+   ============================================================ */
+
+const META_DB = 'posmf-meta';
+function metaIdb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(META_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('m');
+    r.onerror = () => reject(r.error);
+    r.onsuccess = () => {
+      const db = r.result;
+      const tx = db.transaction('m', mode), req = fn(tx.objectStore('m'));
+      tx.oncomplete = () => { db.close(); resolve(req && req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+
+const plain = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const META_COLS = {
+  format: ['format', 'formatname'],
+  category: ['category', 'kategorie', 'cat'],
+  title: ['title', 'titel', 'track', 'song'],
+  release: ['release', 'releasedate', 'releasedatum', 'releaseyear', 'releasejahr', 'releasezeitraum', 'year', 'jahr', 'erscheinungsjahr', 'veroffentlichung', 'veroeffentlichung'],
+  genre: ['genre', 'genres'],
+  mood: ['mood', 'moods', 'stimmung'],
+  key: ['key', 'tonart'],
+  energy: ['energy', 'energie']
+};
+
+function parseCsvText(text) {   // RFC 4180 style; delimiter (; , or tab) is detected from the header line
+  text = text.replace(/^\uFEFF/, '');
+  const head = text.split(/\r?\n/, 1)[0];
+  const cnt = ch => head.split(ch).length - 1;
+  const delim = [';', '\t', ','].sort((a, b) => cnt(b) - cnt(a))[0];
+  const rows = [];
+  let row = [], cell = '', q = false;
+  const endRow = () => { row.push(cell); cell = ''; if (row.some(c => c.trim() !== '')) rows.push(row); row = []; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; endRow(); }
+    else cell += ch;
+  }
+  endRow();
+  return rows;
+}
+
+function parseMeta(rows) {
+  if (rows.length < 2) return { error: 'The file has no data rows.' };
+  const head = rows[0].map(plain);
+  const ix = {};
+  for (const k in META_COLS) ix[k] = head.findIndex(h => META_COLS[k].includes(h));
+  if (ix.format < 0) return { error: 'The header row needs a <strong>Format</strong> column. Expected: Format; Category; Title; Release; Genres; Moods; Key; Energy.' };
+  const canon = { g: new Map(), m: new Map() };
+  const label = (kind, v) => { const k = v.toLowerCase(); if (!canon[kind].has(k)) canon[kind].set(k, v); return canon[kind].get(k); };
+  const list = (kind, v) => [...new Set(String(v || '').split(/[|;,]/).map(x => x.trim()).filter(Boolean).map(x => label(kind, x)))];
+  const names = {}, tracks = [];
+  let noFormat = 0, noRelease = 0;
+  for (const r of rows.slice(1)) {
+    const get = k => (ix[k] >= 0 ? String(r[ix[k]] ?? '').trim() : '');
+    const fn = get('format');
+    if (!fn) { noFormat++; continue; }
+    const fk = plain(fn); names[fk] = names[fk] || fn;
+    const years = (get('release').match(/(?:19|20)\d{2}/g) || []).map(Number);
+    if (!years.length) noRelease++;
+    const e = parseFloat(get('energy').replace(',', '.'));
+    tracks.push({ f: fk, c: get('category'), t: get('title'), y: years.length ? [Math.min(...years), Math.max(...years)] : null,
+      g: list('g', get('genre')), m: list('m', get('mood')), k: get('key'), e: Number.isFinite(e) ? e : null });
+  }
+  if (!tracks.length) return { error: 'No usable rows found (the Format column is empty).' };
+  return { names, tracks, noFormat, noRelease };
+}
+
+function setMeta(obj) {   // index the imported titles by format (format name, or the name of its broadcast clock; "… HQ" duplicates are ignored)
+  state.meta = obj;
+  const byKey = new Map();
+  state.data.formats.forEach(f => byKey.set(plain(f.name), f));
+  (state.data.clocks || []).forEach(c => { const f = state.data.formats.find(x => x.clock === c.id); if (f && !byKey.has(plain(c.name))) byKey.set(plain(c.name), f); });
+  const hqKeys = new Set(state.data.formats.filter(f => f.hq).map(f => plain(f.name + ' HQ')));
+  const idx = new Map(), unmatched = {};
+  let ignoredHq = 0;
+  for (const t of obj.tracks) {
+    const f = byKey.get(t.f);
+    if (f) { if (!idx.has(f.id)) idx.set(f.id, []); idx.get(f.id).push(t); }
+    else if (hqKeys.has(t.f)) ignoredHq++;
+    else unmatched[t.f] = (unmatched[t.f] || 0) + 1;
+  }
+  state.metaIdx = idx;
+  state.metaInfo = { formats: idx.size, titles: [...idx.values()].reduce((n, a) => n + a.length, 0), ignoredHq,
+    unmatched: Object.entries(unmatched).map(([k, n]) => [obj.names[k] || k, n]) };
+}
+
+function clearMeta() { state.meta = null; state.metaIdx = null; state.metaInfo = null; state.genres.clear(); state.moods.clear(); }
+
+const topN = (arr, n) => { const m = new Map(); arr.forEach(v => m.set(v, (m.get(v) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(b[0])).slice(0, n); };
+
+function metaStats(f) {   // numbers for the detail dialog
+  const t = state.metaIdx && state.metaIdx.get(f.id);
+  if (!t || !t.length) return null;
+  const years = t.filter(x => x.y).flatMap(x => x.y), en = t.filter(x => x.e != null).map(x => x.e);
+  return {
+    total: t.length,
+    cats: topN(t.map(x => x.c || '–'), 99),
+    from: years.length ? Math.min(...years) : null, to: years.length ? Math.max(...years) : null,
+    energy: en.length ? en.reduce((a, b) => a + b, 0) / en.length : null,
+    keys: topN(t.map(x => x.k).filter(Boolean), 3), genres: topN(t.flatMap(x => x.g), 5), moods: topN(t.flatMap(x => x.m), 5)
+  };
+}
+
+function metaMatch(f, win) {   // titles of the format released in the target years, and those that also match the selected genres AND moods
+  const t = state.metaIdx && state.metaIdx.get(f.id);
+  if (!t) return null;
+  const g = state.genres, m = state.moods;
+  const inWin = t.filter(x => x.y && x.y[1] >= win[0] && x.y[0] <= win[1]);
+  const hit = inWin.filter(x => (!g.size || x.g.some(v => g.has(v))) && (!m.size || x.m.some(v => m.has(v))));
+  return { total: t.length, inWin: inWin.length, hit: hit.length };
+}
+
+function renderMetaUi() {
+  const info = $('#meta-info'), mi = state.metaInfo;
+  if (!mi) {
+    info.textContent = 'No metadata imported yet.';
+  } else {
+    const d = new Date(state.meta.date).toLocaleString('en-GB');
+    info.textContent = `${nf.format(mi.titles)} titles for ${mi.formats} formats (${state.meta.file || 'CSV'}, imported ${d}).`
+      + (mi.ignoredHq ? ` ${nf.format(mi.ignoredHq)} rows of HQ versions ignored.` : '')
+      + (mi.unmatched.length ? ` Not matched to a format: ${mi.unmatched.slice(0, 6).map(([n, c]) => `${n} (${c})`).join(', ')}${mi.unmatched.length > 6 ? ' …' : ''}.` : '');
+  }
+  $('#meta-reset').hidden = !mi;
+  const chips = (kind, sel, attr) => {
+    const vals = mi ? topN([...state.metaIdx.values()].flat().flatMap(x => x[kind]), 999) : [];
+    return vals.map(([v]) => `<button type="button" class="pill ${sel.has(v) ? 'on' : ''}" data-${attr}="${esc(v)}" aria-pressed="${sel.has(v)}">${esc(v)}</button>`).join('');
+  };
+  const g = chips('g', state.genres, 'genre'), m = chips('m', state.moods, 'mood');
+  $('#fp-genres').innerHTML = g; $('#fp-moods').innerHTML = m;
+  $('#fp-genre-row').hidden = !g; $('#fp-mood-row').hidden = !m;
+}
+
+async function loadMeta() {
+  try {
+    const obj = await metaIdb('readonly', s => s.get('main'));
+    if (obj && obj.v === 1 && Array.isArray(obj.tracks)) { setMeta(obj); renderMetaUi(); updateSuggest(); }
+  } catch { /* metadata is optional */ }
+}
+
+async function importMeta(file) {
+  const res = parseMeta(parseCsvText(decodeCsv(await file.arrayBuffer())));
+  if (res.error) { showMessage('Import failed', res.error); return; }
+  const obj = { v: 1, date: new Date().toISOString(), file: file.name, names: res.names, tracks: res.tracks };
+  let stored = true;
+  try { await metaIdb('readwrite', s => s.put(obj, 'main')); } catch { stored = false; }
+  clearMeta(); setMeta(obj); renderMetaUi(); updateSuggest();
+  const mi = state.metaInfo;
+  showMessage('Metadata imported',
+    `${nf.format(mi.titles)} titles for ${mi.formats} formats were read.`
+    + (mi.unmatched.length ? ` Not matched to any format: ${mi.unmatched.slice(0, 6).map(([n, c]) => `${esc(n)} (${c})`).join(', ')}.` : '')
+    + (res.noRelease ? ` ${nf.format(res.noRelease)} rows have no release year and are never counted as being from the target years.` : '')
+    + (stored ? ' The data stays on this device.' : ' It could not be saved on this device and is lost when you reload.'));
+}
+
+async function resetMeta() {
+  try { await metaIdb('readwrite', s => s.delete('main')); } catch { /* nothing stored */ }
+  clearMeta(); renderMetaUi(); updateSuggest();
+}
+
+function downloadMetaTemplate() {
+  const csv = '\uFEFF' + ['Format;Category;Title;Release;Genres;Moods;Key;Energy',
+    'AC - Main;A0;Example title one;2024-03-15;Pop|Dance;Happy|Energetic;C major;72',
+    'AC - Main;A2;Example title two;2012;Rock;Nostalgic;A minor;58'].join('\r\n') + '\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'metadata-template.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 /* ============================================================
@@ -242,7 +430,7 @@ const CARD_TITLE = {
   'royalty-free': 'Royalty-free formats', ai: 'AI formats', seasonal: 'Seasonal formats'
 };
 // same arrangement as the Excel sheet: left column / right column
-const COLUMNS = [['scheduled', 'fitness'], ['random', 'royalty-free', 'ai', 'seasonal']];
+const COLUMNS = [['scheduled'], ['royalty-free', 'ai']];   // page 1 shows only these groups
 
 // a number range such as "720-727" stands for several formats (8 here); all other entries count once
 const formatWeight = f => { const m = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(String(f.number || '')); return m && +m[2] >= +m[1] ? +m[2] - +m[1] + 1 : 1; };
@@ -280,6 +468,19 @@ function toggleItem(item) {   // number and pool are shown inside the card only 
   item.classList.toggle('open', open); item.setAttribute('aria-expanded', open);
 }
 
+function metaHtml(f) {   // titles per format and category from the imported CSV
+  const m = metaStats(f);
+  if (!m) return '';
+  const top = a => a.map(([v, n]) => `${esc(v)} (${nf.format(n)})`).join(' · ');
+  const rows = [
+    ['Titles', nf.format(m.total)], ['Per category', top(m.cats)],
+    ['Release', m.from != null ? (m.from === m.to ? String(m.from) : `${m.from}–${m.to}`) : ''],
+    ['Energy (avg.)', m.energy != null ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(m.energy) : ''],
+    ['Keys', top(m.keys)], ['Genres', top(m.genres)], ['Moods', top(m.moods)]
+  ].filter(([, v]) => v);
+  return `<h3>Track metadata (CSV)</h3><dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+}
+
 function showDetail(id) {
   const f = state.data.formats[id];
   const p = f.profile && state.data.profiles.find(x => x.name === f.profile);
@@ -296,6 +497,7 @@ function showDetail(id) {
     <button class="btn" data-play="${f.id}" type="button">▶ Play sample</button>
     <dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ''}
+    ${metaHtml(f)}
     ${p ? `<h3>Profile · ${esc(p.name)}</h3>
       <p>${esc(p.description)}</p>
       <dl class="kv">
@@ -682,24 +884,33 @@ function updateSuggest() {
   const phaseIdx = +$('#fp-phase').value, ph = state.data.formative.phases[phaseIdx];
   const win = targetWindow(from, to, phaseIdx);
   // language rule: formats with English titles are always suggested; country formats only if their language is selected
-  const rated = (state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id), m: clockMatch(c, win) })).filter(x => x.f);
-  const list = rated.filter(x => { const fl = x.f.langs || ['English']; return fl.includes('English') || fl.some(l => state.langs.has(l)); })
+  const rated = (state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id), m: clockMatch(c, win) })).filter(x => x.f)
+    .map(x => ({ ...x, mm: metaMatch(x.f, win) }));
+  const byLang = rated.filter(x => { const fl = x.f.langs || ['English']; return fl.includes('English') || fl.some(l => state.langs.has(l)); });
+  // genre / mood rule: a format is only suggested if it has titles from the target years that match the selected genre(s) AND mood(s)
+  const sel = state.genres.size > 0 || state.moods.size > 0;
+  const list = byLang.filter(x => !sel || (x.mm && x.mm.hit > 0))
     .sort((a, b) => b.m.score - a.m.score || a.f.name.localeCompare(b.f.name));
+  const picked = [state.genres.size ? `genre ${[...state.genres].map(esc).join(' / ')}` : '', state.moods.size ? `mood ${[...state.moods].map(esc).join(' / ')}` : ''].filter(Boolean).join(' and ');
   const pf = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
   box.hidden = false;
   box.innerHTML = `<h3>Suggested formats</h3>
     <p class="hint">${from === to ? `Age ${from}` : `Ages ${from}–${to}`} · ${esc(ph.name)} (${esc(ph.desc)}) → focus on tracks from <strong>${win[0]}${win[1] > win[0] ? '–' + win[1] : ''}</strong>.
     The match is the share of a format's broadcast clock (Clock 1 and 2, standard clock incl. your changes) whose release period lies in these years. NM and AC count like category A0 (current titles), PM categories are ignored, categories without a known release period count as no match.</p>
-    ${list.length ? '' : '<p class="hint"><strong>No format matches the selected language(s).</strong></p>'}
-    <ol class="sg-list">${list.map(({ f, m }, i) => `<li class="${i === 0 && m.score > 0 ? 'top' : ''}">
+    ${sel ? `<p class="hint">Genre / mood filter: only formats with titles from these years that match ${picked} (any of the selected values; genre and mood must both match the same title).</p>` : ''}
+    ${list.length ? '' : `<p class="hint"><strong>${byLang.length ? 'No format has titles from these years that match the selected genre(s) / mood(s).' : 'No format matches the selected language(s).'}</strong></p>`}
+    <ol class="sg-list">${list.map(({ f, m, mm }, i) => `<li class="${i === 0 && m.score > 0 ? 'top' : ''}">
       <button type="button" class="sg-row" data-clock-open="${f.id}" aria-label="${esc(f.name)}: ${pf.format(m.score * 100)} % match, open broadcast clock">
         <span class="sg-name">${esc(f.name)}</span>
         <span class="sg-pct">${pf.format(m.score * 100)} %</span>
         <span class="bar"><i data-w="${(m.score * 100).toFixed(1)}"></i></span>
       </button>
       <span class="sg-detail">${m.hits.length ? m.hits.map(h => `${esc(h.label)} (${pf.format(h.share)} %${h.frac < 1 ? ', partly' : ''})`).join(' · ') : 'No category lies in these years.'}</span>
+      ${mm ? `<span class="sg-detail">${sel
+        ? `Metadata: ${nf.format(mm.hit)} of ${nf.format(mm.inWin)} titles from these years match (${pf.format(mm.hit / mm.inWin * 100)} %).`
+        : `Metadata: ${nf.format(mm.inWin)} of ${nf.format(mm.total)} titles are from these years${mm.total ? ` (${pf.format(mm.inWin / mm.total * 100)} %)` : ''}.`}</span>` : ''}
     </li>`).join('')}</ol>
-    <p class="hint">Only formats with a broadcast clock (${rated.length} of ${state.data.formats.length}) can be rated${list.length < rated.length ? `; ${rated.length - list.length} not shown because of the language selection` : ''}. Tap a format to open its clock.</p>`;
+    <p class="hint">Only formats with a broadcast clock (${rated.length} of ${state.data.formats.length}) can be rated${byLang.length < rated.length ? `; ${rated.length - byLang.length} not shown because of the language selection` : ''}${list.length < byLang.length ? `; ${byLang.length - list.length} without a matching title${state.metaIdx ? '' : ' (no metadata imported)'}` : ''}. Tap a format to open its clock.</p>`;
   box.querySelectorAll('[data-w]').forEach(el => el.style.setProperty('--w', el.dataset.w + '%'));
 }
 
@@ -812,6 +1023,19 @@ function bind() {
     document.querySelectorAll('#fp-langs [data-lang]').forEach(x => { const on = state.langs.has(x.dataset.lang); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
     updateSuggest();
   });
+  $('#meta-csv').addEventListener('change', async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (file) { try { await importMeta(file); } catch { showMessage('Import failed', 'The file could not be read.'); } }
+  });
+  $('#meta-tpl').addEventListener('click', downloadMetaTemplate);
+  $('#meta-reset').addEventListener('click', () => { if (confirm('Remove the imported track metadata from this device?')) resetMeta(); });
+  [['#fp-genres', 'genre', 'genres'], ['#fp-moods', 'mood', 'moods']].forEach(([id, attr, key]) => $(id).addEventListener('click', e => {
+    const b = e.target.closest(`[data-${attr}]`); if (!b) return;
+    const v = b.dataset[attr], set = state[key];
+    if (set.has(v)) set.delete(v); else set.add(v);
+    b.classList.toggle('on', set.has(v)); b.setAttribute('aria-pressed', set.has(v));
+    updateSuggest();
+  }));
   $('#fp-clear').addEventListener('click', () => { $('#fp-from').value = ''; $('#fp-to').value = ''; highlightRange(); });
   $('#list').addEventListener('toggle', e => {           // remember folded cards
     const g = e.target.dataset && e.target.dataset.group;

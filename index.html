@@ -80,6 +80,24 @@
         <label for="fp-phase">Focus phase</label>
         <select id="fp-phase" class="fp-select" aria-label="Phase used for the format suggestions"></select>
       </div>
+      <details id="fp-meta" class="pools meta">
+        <summary>Track metadata (CSV)</summary>
+        <div class="btn-row">
+          <label class="btn secondary">Import CSV<input id="meta-csv" type="file" accept=".csv,.txt,text/csv" hidden></label>
+          <button id="meta-tpl" class="btn ghost" type="button">Download template</button>
+          <button id="meta-reset" class="btn ghost" type="button" hidden>Remove metadata</button>
+        </div>
+        <p id="meta-info" class="hint" role="status">No metadata imported yet.</p>
+        <p class="hint">One row per title. Columns: Format; Category; Title; Release; Genres; Moods; Key; Energy (only Format is required; German headers work too). Release: year, date or period. Several genres / moods: separate with |. Titles and titles per category are counted from the rows. The data is stored on this device only.</p>
+      </details>
+      <div id="fp-genre-row" class="fp-find" hidden>
+        <span class="fp-lbl" id="fp-genres-lbl">Genre</span>
+        <div id="fp-genres" class="fp-langs fp-chips" role="group" aria-labelledby="fp-genres-lbl"></div>
+      </div>
+      <div id="fp-mood-row" class="fp-find" hidden>
+        <span class="fp-lbl" id="fp-moods-lbl">Mood</span>
+        <div id="fp-moods" class="fp-langs fp-chips" role="group" aria-labelledby="fp-moods-lbl"></div>
+      </div>
       <section id="fp-suggest" class="sg" hidden aria-live="polite"></section>
       <div class="fp-wrap"><table id="fp-table" class="fp"></table></div>
     </section>

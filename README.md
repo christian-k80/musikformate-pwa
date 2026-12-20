@@ -30,3 +30,17 @@ Entschlüsselt wird erst im Browser nach Passworteingabe; Klartext liegt nur im 
 ## Audio-Samples (Netzlaufwerk)
 
 Die MP3s liegen **nicht** im Repository. Im Tab "Formats" wählst du einmal den Ordner mit den MP3s aus ("Choose sample folder", Chrome/Edge am Desktop). Die App merkt sich die Auswahl auf dem Gerät und spielt `<Formatname>.mp3` direkt von dort ab (Groß-/Kleinschreibung egal). Die Dateien werden nicht hochgeladen.
+
+## Titel-Metadaten (CSV-Import)
+
+Im Tab **Formative Period** kann unter „Track metadata (CSV)“ eine CSV mit einer Zeile pro Titel importiert werden:
+`Format; Category; Title; Release; Genres; Moods; Key; Energy` (Spaltenreihenfolge egal, deutsche Spaltennamen
+wie Kategorie / Titel / Release-Datum / Tonart / Energie funktionieren ebenfalls; nur *Format* ist Pflicht).
+
+- Trennzeichen (`;` `,` Tab) und Kodierung (UTF-8 / Windows-1252) werden erkannt. Mehrere Genres/Moods pro Titel mit `|` trennen.
+- *Release*: Jahr, Datum (`2024-03-15`, `15.03.2024`) oder Zeitraum (`2011-2013`).
+- Titel gesamt und Titel pro Kategorie werden aus den Zeilen gezählt und im Detail-Dialog des Formats angezeigt.
+- Die Daten werden **nur im Browser dieses Geräts** (IndexedDB) gespeichert – nie hochgeladen, nie im Repository.
+  „Remove metadata“ löscht sie wieder. Eine Vorlage lässt sich über „Download template“ erzeugen.
+- Formatvorschläge: Sind Genres/Moods ausgewählt, wird ein Format nur vorgeschlagen, wenn es Titel aus dem Zielzeitraum
+  der gewählten Phase gibt, die zu den Genres **und** Moods passen (innerhalb einer Gruppe genügt ein Treffer).
