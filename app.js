@@ -728,6 +728,7 @@ $('#p-stop').addEventListener('click', stopPlayer);
    ============================================================ */
 
 const catCode = label => String(label).split(' - ')[0].trim();
+const catColor = label => { const k = state.data.clockColors, c = catCode(label); return k[c] || k[c.replace(/\d+$/, '')] || '#888888'; };   // GP1 / GP2 use the colour of GP
 const pct1 = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function colorize(root) {   // colours are applied through the CSS object model (inline style attributes are blocked by the CSP)
@@ -757,8 +758,49 @@ function allCategories() {   // every category label used by the standard clocks
 function customClockOf(f) {
   const e = f && state.customClocks[f.name];
   if (!e) return null;
-  return { id: 'custom:' + f.name, name: f.name, custom: true, categories: allCategories(), clock1: e.c1, clock2: e.c2, focus: '', audience: '' };
+  return { id: 'custom:' + f.name, name: f.name, custom: true, categories: [...new Set([...allCategories(), ...e.c1, ...e.c2].filter(Boolean))], clock1: e.c1, clock2: e.c2, focus: '', audience: '' };
 }
+/* MusicMaster clock export (XML, <mmDataExchange>): every <mmClock> is "Clock_1" / "Clock_2"; each category element is one position */
+function parseClockFile(text) {
+  if (text.length > 2e6) return { error: 'The file is too large for a clock export.' };
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.querySelector('parsererror')) return { error: 'The file is not a valid clock export (XML).' };
+  const clocks = [];
+  doc.querySelectorAll('mmClock').forEach(el => {
+    const name = el.getAttribute('clockName') || '', code = el.getAttribute('clockCode') || '';
+    const num = +((/(\d+)\s*$/.exec(name) || /(\d+)\s*$/.exec(code) || [])[1]);
+    const labels = [];
+    el.querySelectorAll('element').forEach(e => {
+      const cat = [...e.querySelectorAll('property')].find(p => p.getAttribute('id') === 'CAT');
+      if (!cat) return;   // not a category position
+      const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('').trim();
+      labels.push(own || (cat.textContent || '').trim());
+    });
+    clocks.push({ name, num: num === 2 ? 2 : 1, labels });
+  });
+  if (!clocks.length) return { error: 'No clock found in the file (expected <mmClock> elements).' };
+  return { clocks };
+}
+
+async function importClockFiles(files) {   // Clock_1 / Clock_2 exports -> Clock 1 / Clock 2 of the format's own clock
+  const f = state.clockFormat;
+  if (!f || f.clock) return;
+  const cur = state.customClocks[f.name] || { c1: Array(18).fill(''), c2: Array(18).fill('') };
+  const done = [], problems = [];
+  for (const file of files) {
+    const res = parseClockFile(await file.text());
+    if (res.error) { problems.push(`${esc(file.name)}: ${res.error}`); continue; }
+    for (const c of res.clocks) {
+      const labels = c.labels.slice(0, MAX_POS);
+      if (!labels.length) { problems.push(`${esc(file.name)}: ${esc(c.name || 'clock')} has no category positions.`); continue; }
+      cur[c.num === 2 ? 'c2' : 'c1'] = labels;
+      done.push(`Clock ${c.num}: ${labels.length} positions (${esc(c.name || file.name)})${c.labels.length > MAX_POS ? `, only the first ${MAX_POS} were taken` : ''}`);
+    }
+  }
+  if (done.length) { state.customClocks[f.name] = cur; saveCustomClocks(); renderClocks(); updateSuggest(); }
+  showMessage(done.length ? 'Clock imported' : 'Import failed', [...done, ...problems].join('<br>'));
+}
+
 function resizeList(list, n) { n = Math.max(1, Math.min(MAX_POS, n | 0)); return list.length >= n ? list.slice(0, n) : list.concat(Array(n - list.length).fill('')); }
 
 function clockLists(c) {   // working copy: the user's edits, otherwise the original positions
@@ -774,8 +816,8 @@ function clockList(title, key, labels, editable) {
     <div class="fc-head"><span class="fc-title">${esc(title)}</span><span class="fc-count">${labels.length}</span></div>
     <ol class="poslist">
       ${labels.map((l, i) => `<li><span class="pn">${i + 1}</span>${editable
-        ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${colors[catCode(l)] || '#888888'}" aria-label="${esc(title)} position ${i + 1}">${c.custom ? `<option value=""${l === '' ? ' selected' : ''}>– select –</option>` : ''}${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
-        : `<span class="cat" data-color="${colors[catCode(l)] || '#888888'}">${esc(l)}</span>`}</li>`).join('')}
+        ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${catColor(l)}" aria-label="${esc(title)} position ${i + 1}">${c.custom ? `<option value=""${l === '' ? ' selected' : ''}>– select –</option>` : ''}${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        : `<span class="cat" data-color="${catColor(l)}">${esc(l)}</span>`}</li>`).join('')}
     </ol>
     ${editable ? `<div class="pies" data-pie="${key}">${pieSvg(title, labels)}</div>` : ''}
   </section>`;
@@ -798,7 +840,7 @@ function pieSvg(title, list) {   // donut with one equal slice per position, in 
   const step = 2 * Math.PI / n;
   const out = list.map((label, i) => {
     const a0 = i * step, a1 = (i + 1) * step;
-    return `<path fill="${colors[catCode(label)] || '#888888'}" stroke="var(--surface, #fff)" stroke-width="1" d="M${pt(a0, R)}A${R} ${R} 0 0 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 0 0 ${pt(a0, r)}Z"><title>${i + 1}: ${esc(label || 'not assigned')}</title></path>`;
+    return `<path fill="${catColor(label)}" stroke="var(--surface, #fff)" stroke-width="1" d="M${pt(a0, R)}A${R} ${R} 0 0 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 0 0 ${pt(a0, r)}Z"><title>${i + 1}: ${esc(label || 'not assigned')}</title></path>`;
   }).join('');
   return `<figure class="pie"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(title)} positions">${out}<text x="60" y="64" text-anchor="middle" class="pie-n">${n}</text></svg><figcaption>${esc(title)}</figcaption></figure>`;
 }
@@ -809,8 +851,8 @@ function rotationHtml(c) {
   const rows = c.categories.map(label => {
     const a = c1.filter(x => x === label).length, b = c2.filter(x => x === label).length;
     if (a + b === 0) return '';   // categories without any position (0 %) are not shown
-    const cell = (v, n) => `<td class="rc"><div class="rcell"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${colors[catCode(label)] || '#888888'}" data-w="${(v / n * 100).toFixed(2)}"></i></span></div></td>`;
-    return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
+    const cell = (v, n) => `<td class="rc"><div class="rcell"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${catColor(label)}" data-w="${(v / n * 100).toFixed(2)}"></i></span></div></td>`;
+    return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${catColor(label)}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
   }).join('');
   const un1 = c1.filter(x => x === '').length, un2 = c2.filter(x => x === '').length;
   const unRow = un1 + un2 ? `<tr><td><span class="dot" data-color="#888888"></span>not assigned yet</td><td class="rc"><div class="rcell"><span class="rn">${un1}</span></div></td><td class="rc"><div class="rcell"><span class="rn">${un2}</span></div></td></tr>` : '';
@@ -834,6 +876,8 @@ function renderClocks() {   // renders the clock of state.clockId into the clock
     if (!f) return;
     $('#clock-body').innerHTML = `<p>There is no broadcast clock for <strong>${esc(f.name)}</strong> yet. Create one: choose how many titles each clock has, then pick the category of every position from a drop-down.</p>
       <div class="fp-find">${sizeInputs(18, 18)}<button type="button" class="btn" id="cc-create">Create clock</button></div>
+      <p class="hint">Or import a clock export from MusicMaster (Clock_1 / Clock_2):</p>
+      <p><label class="btn secondary" for="clock-file">Import clock file</label></p>
       <p class="hint">Titles per clock: 1–${MAX_POS}. You can change the numbers later. The clock is saved on this device only.</p>`;
     return;
   }
@@ -845,7 +889,7 @@ function renderClocks() {   // renders the clock of state.clockId into the clock
       <button type="button" class="pill pill-xmas ${state.clockMode === 'xmas' ? 'on' : ''}" data-cmode="xmas" aria-pressed="${state.clockMode === 'xmas'}">Xmas</button>
       ${state.clockMode === 'xmas' ? `<span class="cm-sep"></span>${b.xmas.map(w => `<button type="button" class="pill ${w.week === state.xmasWeek ? 'on' : ''}" data-cweek="${esc(w.week)}" aria-pressed="${w.week === state.xmasWeek}">${esc(w.week)}</button>`).join('')}` : ''}
     </div>` : ''}
-    ${c.custom ? `<div class="fp-find">${sizeInputs(c.clock1.length, c.clock2.length)}<button type="button" class="btn ghost small" id="cc-delete">Delete clock</button></div>` : ''}
+    ${c.custom ? `<div class="fp-find">${sizeInputs(c.clock1.length, c.clock2.length)}<label class="btn secondary small" for="clock-file">Import clock file</label><button type="button" class="btn ghost small" id="cc-delete">Delete clock</button></div>` : ''}
     <p class="clock-meta">${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
     <section class="fcard static" id="rot-card">${rotationHtml(c)}</section>
     <p class="hint">Change any position with its drop-down – the percentages and charts update automatically. Your changes are saved on this device.${c.custom ? ' The category list contains all categories of the standard clocks.' : ''}</p>
@@ -884,7 +928,7 @@ function onClockEdit(sel) {
     if (same) delete state.clockEdits[c.id]; else state.clockEdits[c.id] = cur;
     saveClockEdits();
   }
-  sel.dataset.color = state.data.clockColors[catCode(sel.value)] || '#888888';
+  sel.dataset.color = catColor(sel.value);
   sel.classList.remove('dark-ink');
   $('#rot-card').innerHTML = rotationHtml(c);
   const t = { c1: 'Clock 1', c2: 'Clock 2' };
@@ -1172,6 +1216,10 @@ function bind() {
       cur.c1 = resizeList(cur.c1, parseInt($('#cc-n1').value, 10) || cur.c1.length); cur.c2 = resizeList(cur.c2, parseInt($('#cc-n2').value, 10) || cur.c2.length);
       saveCustomClocks(); renderClocks();
     }
+  });
+  $('#clock-file').addEventListener('change', async e => {
+    const files = [...e.target.files]; e.target.value = '';
+    if (files.length) { try { await importClockFiles(files); } catch { showMessage('Import failed', 'The file could not be read.'); } }
   });
   $('#clock-body').addEventListener('click', e => {
     const f = state.clockFormat;

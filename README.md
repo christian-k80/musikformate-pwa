@@ -56,3 +56,7 @@ Jedes Format hat im Aufklapp-Bereich den Link „Broadcast Clock“. Hat ein For
 Titelanzahl für Clock 1 und Clock 2 festlegen (1–60), danach je Position die Kategorie per Drop-Down wählen (Auswahl = alle Kategorien der
 Standard-Clocks). Die Clock wird nur im Browser dieses Geräts gespeichert (`localStorage`), kann gelöscht werden und fließt – sobald
 mindestens eine Position gewählt ist – in die Formatvorschläge ein.
+
+Clock-Exporte aus MusicMaster (XML, `Clock_1` / `Clock_2`) lassen sich über „Import clock file“ einlesen: Jedes Element der Clock wird eine
+Position (Clock_1 → Clock 1, Clock_2 → Clock 2; mehrere Dateien gleichzeitig möglich). Kategorien, die nicht in den Standard-Clocks vorkommen
+(z. B. `GP2 - German Pop`), erscheinen anschließend auch in den Drop-Downs dieser Clock.
