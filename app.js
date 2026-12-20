@@ -215,7 +215,7 @@ const META_COLS = {
   gender: ['gender', 'geschlecht']
 };
 // gender of the artist: Duet counts as Female; anything else that is not recognised stays empty
-const GENDER = { female: 'Female', f: 'Female', weiblich: 'Female', w: 'Female', duet: 'Female', duett: 'Female', male: 'Male', m: 'Male', mannlich: 'Male', maennlich: 'Male' };
+const GENDER = { female: 'Female', f: 'Female', weiblich: 'Female', w: 'Female', d: 'Female', duet: 'Female', duett: 'Female', male: 'Male', m: 'Male', mannlich: 'Male', maennlich: 'Male' };
 
 function parseCsvText(text) {   // RFC 4180 style; delimiter (; , or tab) is detected from the header line
   text = text.replace(/^\uFEFF/, '');
@@ -238,32 +238,58 @@ function parseCsvText(text) {   // RFC 4180 style; delimiter (; , or tab) is det
   return rows;
 }
 
+// code tables of the export (see "app_metadata.txt"); the codes are case sensitive (genre f = Funk, F = Folk)
+const MM_GENRES = { P: 'Pop', S: 'Soul/R&B', R: 'Rock', F: 'Folk', C: 'Country', H: 'Hip-Hop', D: 'Dance', E: 'Electronic', f: 'Funk', r: 'Reggae', L: 'Latin', A: 'Alternative', B: 'Blues' };
+const MM_MOODS = { h: 'Happy', m: 'Uplifting', e: 'Energetic', c: 'Chill', l: 'Sexy', i: 'Romantic', f: 'Epic', b: 'Calm', j: 'Sad', g: 'Ethereal', a: 'Aggressive', d: 'Dark', k: 'Scary' };
+const MM_KEYS = { '1A': 'A-Flat Minor', '2A': 'E-Flat Minor', '3A': 'B-Flat Minor', '4A': 'F Minor', '5A': 'C Minor', '6A': 'G Minor', '7A': 'D Minor', '8A': 'A Minor', '9A': 'E Minor', '10A': 'B Minor', '11A': 'F-Sharp Minor', '12A': 'D-Flat Minor',
+  '1B': 'B Major', '2B': 'F-Sharp Major', '3B': 'D-Sharp Major', '4B': 'A-Flat Major', '5B': 'E-Flat Major', '6B': 'B-Flat Major', '7B': 'F Major', '8B': 'C Major', '9B': 'G Major', '10B': 'D Major', '11B': 'A Major', '12B': 'E Major' };
+// export layout without header row: Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender
+const MM_COLS = ['format', 'category', 'title', 'artist', 'release', 'genre', 'mood', 'key', 'energy', 'gender'];
+
 function parseMeta(rows) {
-  if (rows.length < 2) return { error: 'The file has no data rows.' };
+  if (!rows.length) return { error: 'The file is empty.' };
   const head = rows[0].map(plain);
   const ix = {};
   for (const k in META_COLS) ix[k] = head.findIndex(h => META_COLS[k].includes(h));
-  if (ix.format < 0) return { error: 'The header row needs a <strong>Format</strong> column. Expected: Format; Category; Title; Release; Genres; Moods; Key; Energy.' };
+  const withHeader = ix.format >= 0;
+  let body = rows;
+  const codes = !withHeader;   // no header row: fixed export layout with one-letter codes
+  if (withHeader) body = rows.slice(1);
+  else {
+    if (rows[0].length < MM_COLS.length) return { error: `Unknown layout: the file has no header row and only ${rows[0].length} columns (expected ${MM_COLS.length}: Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender).` };
+    MM_COLS.forEach((k, n) => { ix[k] = n; });
+  }
+  if (!body.length) return { error: 'The file has no data rows.' };
   const canon = { g: new Map(), m: new Map() };
   const label = (kind, v) => { const k = v.toLowerCase(); if (!canon[kind].has(k)) canon[kind].set(k, v); return canon[kind].get(k); };
-  const list = (kind, v) => [...new Set(String(v || '').split(/[|;,]/).map(x => x.trim()).filter(Boolean).map(x => label(kind, x)))];
+  let badCode = 0;
+  const list = (kind, v) => {
+    if (codes) {   // one letter per genre / mood
+      const table = kind === 'g' ? MM_GENRES : MM_MOODS;
+      return [...new Set([...String(v || '').trim()].map(ch => { if (!table[ch]) badCode++; return table[ch]; }).filter(Boolean))];
+    }
+    return [...new Set(String(v || '').split(/[|;,]/).map(x => x.trim()).filter(Boolean).map(x => label(kind, x)))];
+  };
   const names = {}, tracks = [];
   let noFormat = 0, noRelease = 0, badGender = 0;
-  for (const r of rows.slice(1)) {
+  for (const r of body) {
     const get = k => (ix[k] >= 0 ? String(r[ix[k]] ?? '').trim() : '');
     const fn = get('format');
     if (!fn) { noFormat++; continue; }
     const fk = plain(fn); names[fk] = names[fk] || fn;
     const years = (get('release').match(/(?:19|20)\d{2}/g) || []).map(Number);
     if (!years.length) noRelease++;
-    const e = parseFloat(get('energy').replace(',', '.'));
+    let e = parseFloat(get('energy').replace(',', '.'));
+    if (codes && e === 0) e = 10;   // export scale 1–9, 0 = maximum
     const gv = get('gender'), gender = GENDER[plain(gv)] || '';
     if (gv && !gender) badGender++;
+    let key = get('key');
+    if (codes && key) { if (MM_KEYS[key.toUpperCase()]) key = `${key.toUpperCase()} (${MM_KEYS[key.toUpperCase()]})`; else badCode++; }
     tracks.push({ f: fk, c: get('category'), t: get('title'), a: get('artist'), s: gender, y: years.length ? [Math.min(...years), Math.max(...years)] : null,
-      g: list('g', get('genre')), m: list('m', get('mood')), k: get('key'), e: Number.isFinite(e) ? e : null });
+      g: list('g', get('genre')), m: list('m', get('mood')), k: key, e: Number.isFinite(e) ? e : null });
   }
   if (!tracks.length) return { error: 'No usable rows found (the Format column is empty).' };
-  return { names, tracks, noFormat, noRelease, badGender };
+  return { names, tracks, noFormat, noRelease, badGender, badCode, layout: withHeader ? 'header' : 'export' };
 }
 
 function setMeta(obj) {   // index the imported titles by format (format name, or the name of its broadcast clock; "… HQ" duplicates are ignored)
@@ -318,7 +344,7 @@ function renderMetaUi() {
     info.textContent = 'No metadata imported yet.';
   } else {
     const d = new Date(state.meta.date).toLocaleString('en-GB');
-    info.textContent = `${nf.format(mi.titles)} titles for ${mi.formats} formats (${state.meta.file || 'CSV'}, imported ${d}).`
+    info.textContent = `${nf.format(mi.titles)} titles for ${mi.formats} ${mi.formats === 1 ? 'format' : 'formats'} (last import: ${state.meta.file || 'file'}, ${d}).`
       + (mi.ignoredHq ? ` ${nf.format(mi.ignoredHq)} rows of HQ versions ignored.` : '')
       + (mi.unmatched.length ? ` Not matched to a format: ${mi.unmatched.slice(0, 6).map(([n, c]) => `${n} (${c})`).join(', ')}${mi.unmatched.length > 6 ? ' …' : ''}.` : '');
   }
@@ -339,19 +365,31 @@ async function loadMeta() {
   } catch { /* metadata is optional */ }
 }
 
-async function importMeta(file) {
-  const res = parseMeta(parseCsvText(decodeCsv(await file.arrayBuffer())));
-  if (res.error) { showMessage('Import failed', res.error); return; }
-  const obj = { v: 1, date: new Date().toISOString(), file: file.name, names: res.names, tracks: res.tracks };
+async function importMeta(files) {   // one export file per format; formats in the new files replace their old titles, all other formats stay
+  const done = [], problems = [];
+  let noRelease = 0, badGender = 0, badCode = 0;
+  for (const file of files) {
+    const res = parseMeta(parseCsvText(decodeCsv(await file.arrayBuffer())));
+    if (res.error) { problems.push(`${esc(file.name)}: ${res.error}`); continue; }
+    done.push({ file, res }); noRelease += res.noRelease; badGender += res.badGender; badCode += res.badCode;
+  }
+  if (!done.length) { showMessage('Import failed', problems.join('<br>')); return; }
+  const fresh = new Set(done.flatMap(d => Object.keys(d.res.names)));
+  const old = state.meta ? state.meta.tracks.filter(t => !fresh.has(t.f)) : [];
+  const names = { ...(state.meta ? state.meta.names : {}), ...Object.assign({}, ...done.map(d => d.res.names)) };
+  const obj = { v: 1, date: new Date().toISOString(), file: done.map(d => d.file.name).join(', '), names, tracks: old.concat(...done.map(d => d.res.tracks)) };
   let stored = true;
   try { await metaIdb('readwrite', s => s.put(obj, 'main')); } catch { stored = false; }
   clearMeta(); setMeta(obj); renderMetaUi(); updateSuggest();
   const mi = state.metaInfo;
+  const perFormat = done.flatMap(d => Object.entries(d.res.names).map(([k, n]) => `${esc(n)} (${nf.format(d.res.tracks.filter(t => t.f === k).length)})`));
   showMessage('Metadata imported',
-    `${nf.format(mi.titles)} titles for ${mi.formats} formats were read.`
+    `Imported: ${perFormat.join(', ')}. Now stored: ${nf.format(mi.titles)} titles for ${mi.formats} ${mi.formats === 1 ? 'format' : 'formats'}.`
     + (mi.unmatched.length ? ` Not matched to any format: ${mi.unmatched.slice(0, 6).map(([n, c]) => `${esc(n)} (${c})`).join(', ')}.` : '')
-    + (res.badGender ? ` ${nf.format(res.badGender)} rows have an unknown gender value (expected Female, Male or Duet) and are not counted in the gender split.` : '')
-    + (res.noRelease ? ` ${nf.format(res.noRelease)} rows have no release year and are never counted as being from the target years.` : '')
+    + (problems.length ? `<br>${problems.join('<br>')}` : '')
+    + (badCode ? ` ${nf.format(badCode)} unknown genre / mood / key codes were skipped.` : '')
+    + (badGender ? ` ${nf.format(badGender)} rows have an unknown gender value (expected F, M or D / Female, Male, Duet) and are not counted in the gender split.` : '')
+    + (noRelease ? ` ${nf.format(noRelease)} rows have no release year and are never counted as being from the target years.` : '')
     + (stored ? ' The data stays on this device.' : ' It could not be saved on this device and is lost when you reload.'));
 }
 
@@ -485,7 +523,7 @@ function metaHtml(f) {   // titles per format and category from the imported CSV
   const rows = [
     ['Titles', nf.format(m.total)], ['Per category', top(m.cats)],
     ['Release', m.from != null ? (m.from === m.to ? String(m.from) : `${m.from}–${m.to}`) : ''],
-    ['Energy (avg.)', m.energy != null ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(m.energy) : ''],
+    ['Energy (avg., 1–10)', m.energy != null ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(m.energy) : ''],
     ['Gender', m.nGender ? m.gender.map(([v, n]) => `${esc(v)} ${new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(n / m.nGender * 100)} %`).join(' · ') : ''],
     ['Top artists', top(m.artists)],
     ['Keys', top(m.keys)], ['Genres', top(m.genres)], ['Moods', top(m.moods)]
@@ -1075,8 +1113,8 @@ function bind() {
     updateSuggest();
   });
   $('#meta-csv').addEventListener('change', async e => {
-    const file = e.target.files[0]; e.target.value = '';
-    if (file) { try { await importMeta(file); } catch { showMessage('Import failed', 'The file could not be read.'); } }
+    const files = [...e.target.files]; e.target.value = '';
+    if (files.length) { try { await importMeta(files); } catch { showMessage('Import failed', 'The file could not be read.'); } }
   });
   $('#meta-tpl').addEventListener('click', downloadMetaTemplate);
   $('#meta-reset').addEventListener('click', () => { if (confirm('Remove the imported track metadata from this device?')) resetMeta(); });

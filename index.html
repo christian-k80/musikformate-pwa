@@ -83,12 +83,12 @@
       <details id="fp-meta" class="pools meta">
         <summary>Track metadata (CSV)</summary>
         <div class="btn-row">
-          <label class="btn secondary">Import CSV<input id="meta-csv" type="file" accept=".csv,.txt,text/csv" hidden></label>
+          <label class="btn secondary">Import CSV<input id="meta-csv" type="file" accept=".csv,.txt,text/csv" multiple hidden></label>
           <button id="meta-tpl" class="btn ghost" type="button">Download template</button>
           <button id="meta-reset" class="btn ghost" type="button" hidden>Remove metadata</button>
         </div>
         <p id="meta-info" class="hint" role="status">No metadata imported yet.</p>
-        <p class="hint">One row per title. Columns: Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender (only Format is required; German headers work too). Gender: Female, Male or Duet – Duet counts as Female. Release: year, date or period. Several genres / moods: separate with |. Titles and titles per category are counted from the rows. The data is stored on this device only.</p>
+        <p class="hint">Import the format exports (.txt): one row per title, without header row, separated by semicolons: Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender. Genres, moods, key, energy and gender are decoded from the export codes (Duet counts as Female). You can select several files at once; a format that is imported again replaces its old titles. Files with a header row and plain-text values work too. The data is stored on this device only.</p>
       </details>
       <div id="fp-genre-row" class="fp-find" hidden>
         <span class="fp-lbl" id="fp-genres-lbl">Genre</span>
