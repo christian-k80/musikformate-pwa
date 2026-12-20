@@ -19,7 +19,7 @@ const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' 
 const hrs = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const GROUP_LABEL = {
-  scheduled: 'Scheduled', random: 'Random', fitness: 'Fitness',
+  scheduled: 'Rights-Managed', random: 'Random', fitness: 'Fitness',
   seasonal: 'Seasonal', 'royalty-free': 'Royalty-free', ai: 'AI'
 };
 
@@ -31,6 +31,7 @@ const state = {
   clockId: null, clockMode: 'std', xmasWeek: null,
   langs: new Set(),   // optional extra language for the format suggestions (all formats have English titles, so English is always included)
   clockEdits: {},
+  customClocks: {}, clockFormat: null,   // clocks created by the user for formats without a standard clock (this device only)
   meta: null, metaIdx: null,      // imported track metadata (device-local) and its index by format id
   genres: new Set(), moods: new Set(),   // genre / mood selection for the format suggestions
   dir: null, dirMap: null,   // chosen sample folder (File System Access API) and its file index
@@ -126,6 +127,7 @@ function startApp(data) {
   $('#lock-btn').hidden = false;
   if (!state.bound) { bind(); state.bound = true; }
   state.clockEdits = loadClockEdits();
+  state.customClocks = loadCustomClocks();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch { /* optional: keep saved clock changes from being evicted */ }
   loadMeta();
   loadDir().then(h => { if (h && h.kind === 'directory') { state.dir = h; } updateSampleBar(); });
@@ -420,17 +422,17 @@ function itemHtml(f, running) {
   const open = state.expanded.has(f.id);
   return `<div class="item ${playing ? 'playing' : ''} ${open ? 'open' : ''}" data-id="${f.id}" tabindex="0" role="button" aria-expanded="${open}" aria-label="${esc(f.name)}, show number and pool">
     <button class="play" data-play="${f.id}" tabindex="-1" aria-label="${playing && running ? 'Pause' : 'Play'} sample ${esc(f.name)}">${playing && running ? ICON.pause : ICON.play}</button>
-    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}${sub ? ' · ' : ''}<button type="button" class="linkbtn" data-detail="${f.id}">More details</button>${f.clock ? ` · <button type="button" class="linkbtn" data-clock-open="${f.id}">Broadcast Clock</button>` : ''}</div></div>
+    <div class="item-main"><div class="item-name">${esc(f.name)}</div><div class="item-sub">${sub}${sub ? ' · ' : ''}<button type="button" class="linkbtn" data-detail="${f.id}">More details</button>${` · <button type="button" class="linkbtn" data-clock-open="${f.id}">Broadcast Clock</button>`}</div></div>
     <div class="item-end">${f.tracks != null ? `<strong>${nf.format(f.tracks)}</strong>tracks` : ''}</div>
   </div>`;
 }
 
 const CARD_TITLE = {
-  scheduled: 'Scheduled formats', random: 'Random formats', fitness: 'Fitness formats',
+  scheduled: 'Rights-Managed formats', random: 'Random formats', fitness: 'Fitness formats',
   'royalty-free': 'Royalty-free formats', ai: 'AI formats', seasonal: 'Seasonal formats'
 };
 // same arrangement as the Excel sheet: left column / right column
-const COLUMNS = [['scheduled'], ['royalty-free', 'ai']];   // page 1 shows only these groups
+const COLUMNS = [['scheduled', 'royalty-free', 'ai']];   // page 1: the cards stand one below the other, full width
 
 // a number range such as "720-727" stands for several formats (8 here); all other entries count once
 const formatWeight = f => { const m = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(String(f.number || '')); return m && +m[2] >= +m[1] ? +m[2] - +m[1] + 1 : 1; };
@@ -684,7 +686,25 @@ const CLOCK_KEY = 'posmf.clocks.v1';   // local edits of the position tables (th
 const loadClockEdits = () => { try { return JSON.parse(localStorage.getItem(CLOCK_KEY)) || {}; } catch { return {}; } };
 const saveClockEdits = () => { try { localStorage.setItem(CLOCK_KEY, JSON.stringify(state.clockEdits)); } catch { /* storage unavailable */ } };
 
+/* ---- clocks created by the user for formats that have none ----
+   Stored per format name: {c1: [...], c2: [...]}; an empty string is a position that has not been assigned yet. */
+const CUSTOM_KEY = 'posmf.customclocks.v1';
+const loadCustomClocks = () => { try { return JSON.parse(localStorage.getItem(CUSTOM_KEY)) || {}; } catch { return {}; } };
+const saveCustomClocks = () => { try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(state.customClocks)); } catch { /* storage unavailable */ } };
+const MAX_POS = 60;
+
+function allCategories() {   // every category label used by the standard clocks (first occurrence order)
+  return [...new Set((state.data.clocks || []).flatMap(c => c.categories))];
+}
+function customClockOf(f) {
+  const e = f && state.customClocks[f.name];
+  if (!e) return null;
+  return { id: 'custom:' + f.name, name: f.name, custom: true, categories: allCategories(), clock1: e.c1, clock2: e.c2, focus: '', audience: '' };
+}
+function resizeList(list, n) { n = Math.max(1, Math.min(MAX_POS, n | 0)); return list.length >= n ? list.slice(0, n) : list.concat(Array(n - list.length).fill('')); }
+
 function clockLists(c) {   // working copy: the user's edits, otherwise the original positions
+  if (c.custom) return { c1: c.clock1, c2: c.clock2 };   // own clock: the stored lists themselves
   const e = state.clockEdits[c.id];
   const ok = (arr, orig) => Array.isArray(arr) && arr.length === orig.length && arr.every(x => c.categories.includes(x));
   return { c1: e && ok(e.c1, c.clock1) ? e.c1 : c.clock1.slice(), c2: e && ok(e.c2, c.clock2) ? e.c2 : c.clock2.slice() };
@@ -696,14 +716,14 @@ function clockList(title, key, labels, editable) {
     <div class="fc-head"><span class="fc-title">${esc(title)}</span><span class="fc-count">${labels.length}</span></div>
     <ol class="poslist">
       ${labels.map((l, i) => `<li><span class="pn">${i + 1}</span>${editable
-        ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${colors[catCode(l)] || '#888888'}" aria-label="${esc(title)} position ${i + 1}">${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${colors[catCode(l)] || '#888888'}" aria-label="${esc(title)} position ${i + 1}">${c.custom ? `<option value=""${l === '' ? ' selected' : ''}>– select –</option>` : ''}${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
         : `<span class="cat" data-color="${colors[catCode(l)] || '#888888'}">${esc(l)}</span>`}</li>`).join('')}
     </ol>
     ${editable ? `<div class="pies" data-pie="${key}">${pieSvg(title, labels)}</div>` : ''}
   </section>`;
 }
 
-const baseClock = () => (state.data.clocks || []).find(x => x.id === state.clockId);
+const baseClock = () => state.clockFormat && !state.clockFormat.clock && state.customClocks[state.clockFormat.name] ? customClockOf(state.clockFormat) : (state.data.clocks || []).find(x => x.id === state.clockId);
 const currentClock = () => {   // the clock shown in the dialog: standard, or one of the xmas weeks (own id so its edits are stored separately)
   const b = baseClock();
   if (b && state.clockMode === 'xmas' && b.xmas) {
@@ -720,7 +740,7 @@ function pieSvg(title, list) {   // donut with one equal slice per position, in 
   const step = 2 * Math.PI / n;
   const out = list.map((label, i) => {
     const a0 = i * step, a1 = (i + 1) * step;
-    return `<path fill="${colors[catCode(label)] || '#888888'}" stroke="var(--surface, #fff)" stroke-width="1" d="M${pt(a0, R)}A${R} ${R} 0 0 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 0 0 ${pt(a0, r)}Z"><title>${i + 1}: ${esc(label)}</title></path>`;
+    return `<path fill="${colors[catCode(label)] || '#888888'}" stroke="var(--surface, #fff)" stroke-width="1" d="M${pt(a0, R)}A${R} ${R} 0 0 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 0 0 ${pt(a0, r)}Z"><title>${i + 1}: ${esc(label || 'not assigned')}</title></path>`;
   }).join('');
   return `<figure class="pie"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(title)} positions">${out}<text x="60" y="64" text-anchor="middle" class="pie-n">${n}</text></svg><figcaption>${esc(title)}</figcaption></figure>`;
 }
@@ -734,17 +754,31 @@ function rotationHtml(c) {
     const cell = (v, n) => `<td class="rc"><div class="rcell"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${colors[catCode(label)] || '#888888'}" data-w="${(v / n * 100).toFixed(2)}"></i></span></div></td>`;
     return `<tr class="${a + b === 0 ? 'zero' : ''}"><td><span class="dot" data-color="${colors[catCode(label)] || '#888888'}"></span>${esc(label)}</td>${cell(a, n1)}${cell(b, n2)}</tr>`;
   }).join('');
+  const un1 = c1.filter(x => x === '').length, un2 = c2.filter(x => x === '').length;
+  const unRow = un1 + un2 ? `<tr><td><span class="dot" data-color="#888888"></span>not assigned yet</td><td class="rc"><div class="rcell"><span class="rn">${un1}</span></div></td><td class="rc"><div class="rcell"><span class="rn">${un2}</span></div></td></tr>` : '';
   return `<div class="fc-head"><span class="fc-title">Rotation</span>${state.clockEdits[c.id] ? '<button type="button" class="pill" id="clock-reset">Reset to original</button>' : ''}</div>
       <table class="rot">
         <thead><tr><th>Category</th><th>Clock 1</th><th>Clock 2</th></tr></thead>
-        <tbody>${rows}</tbody>
+        <tbody>${rows}${unRow}</tbody>
         <tfoot><tr><td>Total</td><td class="rc"><div class="rcell"><span class="rn">${n1}</span></div></td><td class="rc"><div class="rcell"><span class="rn">${n2}</span></div></td></tr></tfoot>
       </table>`;
 }
 
+function sizeInputs(n1, n2) {
+  return `<label>Clock 1 <input id="cc-n1" class="search fp-input" type="number" inputmode="numeric" min="1" max="${MAX_POS}" value="${n1}"></label>
+    <label>Clock 2 <input id="cc-n2" class="search fp-input" type="number" inputmode="numeric" min="1" max="${MAX_POS}" value="${n2}"></label>`;
+}
+
 function renderClocks() {   // renders the clock of state.clockId into the clock dialog
   const c = currentClock();
-  if (!c) return;
+  if (!c) {   // format without a clock: offer to create one
+    const f = state.clockFormat;
+    if (!f) return;
+    $('#clock-body').innerHTML = `<p>There is no broadcast clock for <strong>${esc(f.name)}</strong> yet. Create one: choose how many titles each clock has, then pick the category of every position from a drop-down.</p>
+      <div class="fp-find">${sizeInputs(18, 18)}<button type="button" class="btn" id="cc-create">Create clock</button></div>
+      <p class="hint">Titles per clock: 1–${MAX_POS}. You can change the numbers later. The clock is saved on this device only.</p>`;
+    return;
+  }
   const b = baseClock();
   const { c1, c2 } = clockLists(c);
   $('#clock-body').innerHTML = `
@@ -753,9 +787,10 @@ function renderClocks() {   // renders the clock of state.clockId into the clock
       <button type="button" class="pill pill-xmas ${state.clockMode === 'xmas' ? 'on' : ''}" data-cmode="xmas" aria-pressed="${state.clockMode === 'xmas'}">Xmas</button>
       ${state.clockMode === 'xmas' ? `<span class="cm-sep"></span>${b.xmas.map(w => `<button type="button" class="pill ${w.week === state.xmasWeek ? 'on' : ''}" data-cweek="${esc(w.week)}" aria-pressed="${w.week === state.xmasWeek}">${esc(w.week)}</button>`).join('')}` : ''}
     </div>` : ''}
+    ${c.custom ? `<div class="fp-find">${sizeInputs(c.clock1.length, c.clock2.length)}<button type="button" class="btn ghost small" id="cc-delete">Delete clock</button></div>` : ''}
     <p class="clock-meta">${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
     <section class="fcard static" id="rot-card">${rotationHtml(c)}</section>
-    <p class="hint">Change any position with its drop-down – the percentages and charts update automatically. Your changes are saved on this device.</p>
+    <p class="hint">Change any position with its drop-down – the percentages and charts update automatically. Your changes are saved on this device.${c.custom ? ' The category list contains all categories of the standard clocks.' : ''}</p>
     <div class="clock-grid">
       ${clockList('Clock 1', 'c1', c1, true)}
       ${clockList('Clock 2', 'c2', c2, true)}
@@ -773,8 +808,9 @@ function renderClocks() {   // renders the clock of state.clockId into the clock
 
 function showClock(id) {
   const f = state.data.formats[id];
-  if (!f || !f.clock) return;
-  state.clockId = f.clock; state.clockMode = 'std'; state.xmasWeek = null;
+  if (!f) return;
+  state.clockFormat = f;
+  state.clockId = f.clock || 'custom:' + f.name; state.clockMode = 'std'; state.xmasWeek = null;
   $('#c-title').textContent = `${f.name} · Broadcast Clock`;
   renderClocks();
   $('#clockdlg').showModal();
@@ -784,9 +820,12 @@ function showClock(id) {
 function onClockEdit(sel) {
   const c = currentClock(), cur = clockLists(c);
   cur[sel.dataset.list][+sel.dataset.i] = sel.value;
-  const same = cur.c1.join('|') === c.clock1.join('|') && cur.c2.join('|') === c.clock2.join('|');
-  if (same) delete state.clockEdits[c.id]; else state.clockEdits[c.id] = cur;
-  saveClockEdits();
+  if (c.custom) saveCustomClocks();
+  else {
+    const same = cur.c1.join('|') === c.clock1.join('|') && cur.c2.join('|') === c.clock2.join('|');
+    if (same) delete state.clockEdits[c.id]; else state.clockEdits[c.id] = cur;
+    saveClockEdits();
+  }
   sel.dataset.color = state.data.clockColors[catCode(sel.value)] || '#888888';
   sel.classList.remove('dark-ink');
   $('#rot-card').innerHTML = rotationHtml(c);
@@ -836,7 +875,7 @@ function renderFormative() {
 
 function catYears(label, c) {   // release period of a clock category; null = unknown, 'ignore' = not rated
   const R = state.data.clockRules || {}, code = catCode(label), year = new Date().getFullYear();
-  if ((R.ignore || []).includes(code)) return 'ignore';
+  if (!label || (R.ignore || []).includes(code)) return 'ignore';
   const own = R.periods && R.periods[c.id] && R.periods[c.id][code];
   if (own) return [own[0], own[1] == null ? year : own[1]];
   const alias = R.alias && R.alias[code];   // e.g. NM / AC = current titles = the clock's A0 category
@@ -857,6 +896,7 @@ function targetWindow(from, to, phaseIdx) {   // release years of the chosen pha
 function clockMatch(c, win) {
   const { c1, c2 } = clockLists(c);
   const all = [...c1, ...c2].filter(l => catYears(l, c) !== 'ignore'), n = all.length;   // ignored categories do not count at all
+  if (!n) return { score: 0, undated: 0, hits: [] };
   const per = {};   // label -> {count, frac}
   let score = 0, undated = 0;
   for (const label of all) {
@@ -884,7 +924,8 @@ function updateSuggest() {
   const phaseIdx = +$('#fp-phase').value, ph = state.data.formative.phases[phaseIdx];
   const win = targetWindow(from, to, phaseIdx);
   // language rule: formats with English titles are always suggested; country formats only if their language is selected
-  const rated = (state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id), m: clockMatch(c, win) })).filter(x => x.f)
+  const own = state.data.formats.map(f => ({ f, c: f.clock ? null : customClockOf(f) })).filter(x => x.c && [...x.c.clock1, ...x.c.clock2].some(Boolean));   // own clocks with at least one assigned position
+  const rated = [...(state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id) })).filter(x => x.f), ...own].map(x => ({ ...x, m: clockMatch(x.c, win) }))
     .map(x => ({ ...x, mm: metaMatch(x.f, win) }));
   const byLang = rated.filter(x => { const fl = x.f.langs || ['English']; return fl.includes('English') || fl.some(l => state.langs.has(l)); });
   // genre / mood rule: a format is only suggested if it has titles from the target years that match the selected genre(s) AND mood(s)
@@ -1065,7 +1106,26 @@ function bind() {
     if (m) { state.clockMode = m.dataset.cmode; renderClocks(); }
     else if (w) { state.xmasWeek = w.dataset.cweek; renderClocks(); }
   });
-  $('#clock-body').addEventListener('change', e => { if (e.target.matches('select.cat')) onClockEdit(e.target); });
+  $('#clock-body').addEventListener('change', e => {
+    if (e.target.matches('select.cat')) { onClockEdit(e.target); return; }
+    if (e.target.matches('#cc-n1, #cc-n2')) {   // titles per own clock changed
+      const cur = state.customClocks[state.clockFormat.name];
+      if (!cur) return;
+      cur.c1 = resizeList(cur.c1, parseInt($('#cc-n1').value, 10) || cur.c1.length); cur.c2 = resizeList(cur.c2, parseInt($('#cc-n2').value, 10) || cur.c2.length);
+      saveCustomClocks(); renderClocks();
+    }
+  });
+  $('#clock-body').addEventListener('click', e => {
+    const f = state.clockFormat;
+    if (e.target.closest('#cc-create')) {
+      const n = id => Math.max(1, Math.min(MAX_POS, parseInt($(id).value, 10) || 18));
+      state.customClocks[f.name] = { c1: Array(n('#cc-n1')).fill(''), c2: Array(n('#cc-n2')).fill('') };
+      saveCustomClocks(); renderClocks(); updateSuggest();
+    } else if (e.target.closest('#cc-delete')) {
+      if (!confirm(`Delete the broadcast clock of ${f.name}?`)) return;
+      delete state.customClocks[f.name]; saveCustomClocks(); renderClocks(); updateSuggest();
+    }
+  });
   $('#clock-body').addEventListener('click', e => {
     if (!e.target.closest('#clock-reset')) return;
     delete state.clockEdits[currentClock().id]; saveClockEdits(); renderClocks();

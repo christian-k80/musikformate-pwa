@@ -44,3 +44,10 @@ wie Kategorie / Titel / Release-Datum / Tonart / Energie funktionieren ebenfalls
   „Remove metadata“ löscht sie wieder. Eine Vorlage lässt sich über „Download template“ erzeugen.
 - Formatvorschläge: Sind Genres/Moods ausgewählt, wird ein Format nur vorgeschlagen, wenn es Titel aus dem Zielzeitraum
   der gewählten Phase gibt, die zu den Genres **und** Moods passen (innerhalb einer Gruppe genügt ein Treffer).
+
+## Eigene Broadcast Clocks
+
+Jedes Format hat im Aufklapp-Bereich den Link „Broadcast Clock“. Hat ein Format keine Standard-Clock, lässt sich dort eine anlegen:
+Titelanzahl für Clock 1 und Clock 2 festlegen (1–60), danach je Position die Kategorie per Drop-Down wählen (Auswahl = alle Kategorien der
+Standard-Clocks). Die Clock wird nur im Browser dieses Geräts gespeichert (`localStorage`), kann gelöscht werden und fließt – sobald
+mindestens eine Position gewählt ist – in die Formatvorschläge ein.
