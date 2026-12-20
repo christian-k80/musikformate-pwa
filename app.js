@@ -181,7 +181,7 @@ async function importCsv(file) {
 /* ============================================================
    Track metadata (CSV import, device-local)
    One row per title. Columns (header names in English or German, any order, only "Format" is required):
-   Format; Category; Title; Release; Genres; Moods; Key; Energy
+   Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender (Female, Male, Duet – Duet counts as Female)
    Genres / moods: several values separated by | , or ;  –  Release: year, date or period (e.g. 2011-2013).
    The data is kept in IndexedDB on this device only (never uploaded, never part of the repository).
    ============================================================ */
@@ -206,12 +206,16 @@ const META_COLS = {
   format: ['format', 'formatname'],
   category: ['category', 'kategorie', 'cat'],
   title: ['title', 'titel', 'track', 'song'],
+  artist: ['artist', 'interpret', 'kunstler', 'kuenstler', 'act'],
   release: ['release', 'releasedate', 'releasedatum', 'releaseyear', 'releasejahr', 'releasezeitraum', 'year', 'jahr', 'erscheinungsjahr', 'veroffentlichung', 'veroeffentlichung'],
   genre: ['genre', 'genres'],
   mood: ['mood', 'moods', 'stimmung'],
   key: ['key', 'tonart'],
-  energy: ['energy', 'energie']
+  energy: ['energy', 'energie'],
+  gender: ['gender', 'geschlecht']
 };
+// gender of the artist: Duet counts as Female; anything else that is not recognised stays empty
+const GENDER = { female: 'Female', f: 'Female', weiblich: 'Female', w: 'Female', duet: 'Female', duett: 'Female', male: 'Male', m: 'Male', mannlich: 'Male', maennlich: 'Male' };
 
 function parseCsvText(text) {   // RFC 4180 style; delimiter (; , or tab) is detected from the header line
   text = text.replace(/^\uFEFF/, '');
@@ -244,7 +248,7 @@ function parseMeta(rows) {
   const label = (kind, v) => { const k = v.toLowerCase(); if (!canon[kind].has(k)) canon[kind].set(k, v); return canon[kind].get(k); };
   const list = (kind, v) => [...new Set(String(v || '').split(/[|;,]/).map(x => x.trim()).filter(Boolean).map(x => label(kind, x)))];
   const names = {}, tracks = [];
-  let noFormat = 0, noRelease = 0;
+  let noFormat = 0, noRelease = 0, badGender = 0;
   for (const r of rows.slice(1)) {
     const get = k => (ix[k] >= 0 ? String(r[ix[k]] ?? '').trim() : '');
     const fn = get('format');
@@ -253,11 +257,13 @@ function parseMeta(rows) {
     const years = (get('release').match(/(?:19|20)\d{2}/g) || []).map(Number);
     if (!years.length) noRelease++;
     const e = parseFloat(get('energy').replace(',', '.'));
-    tracks.push({ f: fk, c: get('category'), t: get('title'), y: years.length ? [Math.min(...years), Math.max(...years)] : null,
+    const gv = get('gender'), gender = GENDER[plain(gv)] || '';
+    if (gv && !gender) badGender++;
+    tracks.push({ f: fk, c: get('category'), t: get('title'), a: get('artist'), s: gender, y: years.length ? [Math.min(...years), Math.max(...years)] : null,
       g: list('g', get('genre')), m: list('m', get('mood')), k: get('key'), e: Number.isFinite(e) ? e : null });
   }
   if (!tracks.length) return { error: 'No usable rows found (the Format column is empty).' };
-  return { names, tracks, noFormat, noRelease };
+  return { names, tracks, noFormat, noRelease, badGender };
 }
 
 function setMeta(obj) {   // index the imported titles by format (format name, or the name of its broadcast clock; "… HQ" duplicates are ignored)
@@ -292,6 +298,7 @@ function metaStats(f) {   // numbers for the detail dialog
     cats: topN(t.map(x => x.c || '–'), 99),
     from: years.length ? Math.min(...years) : null, to: years.length ? Math.max(...years) : null,
     energy: en.length ? en.reduce((a, b) => a + b, 0) / en.length : null,
+    artists: topN(t.map(x => x.a).filter(Boolean), 5), gender: topN(t.map(x => x.s).filter(Boolean), 2), nGender: t.filter(x => x.s).length,
     keys: topN(t.map(x => x.k).filter(Boolean), 3), genres: topN(t.flatMap(x => x.g), 5), moods: topN(t.flatMap(x => x.m), 5)
   };
 }
@@ -343,6 +350,7 @@ async function importMeta(file) {
   showMessage('Metadata imported',
     `${nf.format(mi.titles)} titles for ${mi.formats} formats were read.`
     + (mi.unmatched.length ? ` Not matched to any format: ${mi.unmatched.slice(0, 6).map(([n, c]) => `${esc(n)} (${c})`).join(', ')}.` : '')
+    + (res.badGender ? ` ${nf.format(res.badGender)} rows have an unknown gender value (expected Female, Male or Duet) and are not counted in the gender split.` : '')
     + (res.noRelease ? ` ${nf.format(res.noRelease)} rows have no release year and are never counted as being from the target years.` : '')
     + (stored ? ' The data stays on this device.' : ' It could not be saved on this device and is lost when you reload.'));
 }
@@ -353,9 +361,9 @@ async function resetMeta() {
 }
 
 function downloadMetaTemplate() {
-  const csv = '\uFEFF' + ['Format;Category;Title;Release;Genres;Moods;Key;Energy',
-    'AC - Main;A0;Example title one;2024-03-15;Pop|Dance;Happy|Energetic;C major;72',
-    'AC - Main;A2;Example title two;2012;Rock;Nostalgic;A minor;58'].join('\r\n') + '\r\n';
+  const csv = '\uFEFF' + ['Format;Category;Title;Artist;Release;Genres;Moods;Key;Energy;Gender',
+    'AC - Main;A0;Example title one;Example Artist;2024-03-15;Pop|Dance;Happy|Energetic;C major;72;Female',
+    'AC - Main;A2;Example title two;Other Artist;2012;Rock;Nostalgic;A minor;58;Male'].join('\r\n') + '\r\n';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = 'metadata-template.csv';
@@ -478,6 +486,8 @@ function metaHtml(f) {   // titles per format and category from the imported CSV
     ['Titles', nf.format(m.total)], ['Per category', top(m.cats)],
     ['Release', m.from != null ? (m.from === m.to ? String(m.from) : `${m.from}–${m.to}`) : ''],
     ['Energy (avg.)', m.energy != null ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(m.energy) : ''],
+    ['Gender', m.nGender ? m.gender.map(([v, n]) => `${esc(v)} ${new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(n / m.nGender * 100)} %`).join(' · ') : ''],
+    ['Top artists', top(m.artists)],
     ['Keys', top(m.keys)], ['Genres', top(m.genres)], ['Moods', top(m.moods)]
   ].filter(([, v]) => v);
   return `<h3>Track metadata (CSV)</h3><dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;

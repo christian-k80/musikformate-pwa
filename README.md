@@ -34,10 +34,11 @@ Die MP3s liegen **nicht** im Repository. Im Tab "Formats" wählst du einmal den 
 ## Titel-Metadaten (CSV-Import)
 
 Im Tab **Formative Period** kann unter „Track metadata (CSV)“ eine CSV mit einer Zeile pro Titel importiert werden:
-`Format; Category; Title; Release; Genres; Moods; Key; Energy` (Spaltenreihenfolge egal, deutsche Spaltennamen
+`Format; Category; Title; Artist; Release; Genres; Moods; Key; Energy; Gender` (Spaltenreihenfolge egal, deutsche Spaltennamen
 wie Kategorie / Titel / Release-Datum / Tonart / Energie funktionieren ebenfalls; nur *Format* ist Pflicht).
 
 - Trennzeichen (`;` `,` Tab) und Kodierung (UTF-8 / Windows-1252) werden erkannt. Mehrere Genres/Moods pro Titel mit `|` trennen.
+- *Gender*: Female, Male oder Duet – Duet wird beim Import als Female gezählt.
 - *Release*: Jahr, Datum (`2024-03-15`, `15.03.2024`) oder Zeitraum (`2011-2013`).
 - Titel gesamt und Titel pro Kategorie werden aus den Zeilen gezählt und im Detail-Dialog des Formats angezeigt.
 - Die Daten werden **nur im Browser dieses Geräts** (IndexedDB) gespeichert – nie hochgeladen, nie im Repository.
