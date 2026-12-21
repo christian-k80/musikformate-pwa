@@ -489,3 +489,10 @@ select.cat option { background: #fff; color: #1b1b1b; }
 }
 .fhead { display: none; }
 @media (min-width: 901px) { .fhead { display: grid; } }
+
+/* clocks with more than two lists: two cards per row, one below the other; long clock names wrap */
+.fc-title { overflow-wrap: anywhere; }
+.rot.custom th { overflow-wrap: anywhere; text-transform: none; letter-spacing: 0; font-size: .72rem; }
+#clockdlg .rot.many td.rc { width: auto; }
+#clockdlg .rot.many .bar { display: none; }
+#clockdlg .rot.many .rcell { justify-content: flex-end; }

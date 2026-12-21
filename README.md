@@ -57,6 +57,8 @@ Titelanzahl für Clock 1 und Clock 2 festlegen (1–60), danach je Position die 
 Standard-Clocks). Die Clock wird nur im Browser dieses Geräts gespeichert (`localStorage`), kann gelöscht werden und fließt – sobald
 mindestens eine Position gewählt ist – in die Formatvorschläge ein.
 
-Clock-Exporte aus MusicMaster (XML, `Clock_1` / `Clock_2`) lassen sich über „Import clock file“ einlesen: Jedes Element der Clock wird eine
-Position (Clock_1 → Clock 1, Clock_2 → Clock 2; mehrere Dateien gleichzeitig möglich). Kategorien, die nicht in den Standard-Clocks vorkommen
-(z. B. `GP2 - German Pop`), erscheinen anschließend auch in den Drop-Downs dieser Clock.
+Clock-Exporte aus MusicMaster (XML) lassen sich über „Import clock file“ einlesen, eine Datei pro Clock, beliebig viele. Die Datei heißt
+`Format-Name_Clock-Name_Clock-Nummer` (z. B. `AC - Main HQ DP_Clock_1.txt`); die Clock übernimmt diesen Namen, die Zahl am Ende ist die Clock-Nummer
+(derselbe Nummer-Import ersetzt die alte Clock). Jedes Element der Datei wird eine Position, in der Reihenfolge der Datei; die Kategorie-Bezeichnung
+ist der Text zwischen `<element …>` und `<properties>`. Die Drop-Downs enthalten nur die Kategorien aus den importierten Dateien (in Dateireihenfolge).
+Bei mehr als zwei Clocks stehen die Karten zu zweit nebeneinander, weitere darunter; die Fensterbreite bleibt gleich.
