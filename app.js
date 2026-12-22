@@ -463,6 +463,23 @@ async function chooseSyncFolder() {
   await syncFolder({ force: true });
 }
 
+function missingClocks() {   // formats without any clock, and formats that still only have the clock of the sheet
+  const none = [], sheetOnly = [];
+  for (const f of state.data.formats) {
+    const e = state.customClocks[f.name], own = e && e.lists && e.lists.some(l => l.labels.some(Boolean));
+    if (f.clock) { if (!(e && e.std)) sheetOnly.push(f.name); } else if (!own) none.push(f.name);
+  }
+  return { none, sheetOnly };
+}
+
+function showMissingClocks(m) {
+  const list = a => `<ul>${a.slice(0, 40).map(n => `<li>${esc(n)}</li>`).join('')}${a.length > 40 ? `<li>… and ${a.length - 40} more</li>` : ''}</ul>`;
+  const parts = [];
+  if (m.none.length) parts.push(`<strong>No broadcast clock yet (${m.none.length}):</strong>${list(m.none)}Add a clock file to the sync folder or create the clock in the format's Broadcast Clock window.`);
+  if (m.sheetOnly.length) parts.push(`<strong>No clock file in the sync folder (${m.sheetOnly.length}), still the clock of the sheet:</strong>${list(m.sheetOnly)}`);
+  if (parts.length) showMessage('Missing broadcast clocks', parts.join('<br>'));
+}
+
 async function syncFolder({ force = false, silent = false } = {}) {   // silent: at start-up, only if the browser still allows the folder
   const sy = state.sync, dir = sy.dir;
   if (!dir || sy.busy) return;
@@ -511,8 +528,12 @@ async function syncFolder({ force = false, silent = false } = {}) {   // silent:
     if (clocksDone.length) parts.push(`${clocksDone.length} clock${clocksDone.length === 1 ? '' : 's'} (${clocksDone.slice(0, 4).join(', ')}${clocksDone.length > 4 ? ' …' : ''})`);
     if (!parts.length) parts.push('everything up to date');
     if (unchanged) parts.push(`${unchanged} unchanged`);
+    const miss = missingClocks();
+    if (miss.none.length) notes.push(`${miss.none.length} format${miss.none.length === 1 ? '' : 's'} without a broadcast clock`);
+    if (miss.sheetOnly.length) notes.push(`${miss.sheetOnly.length} without a clock file`);
     sy.rec = { files: seen, date: new Date().toISOString(), summary: [...parts, ...notes].join(' · ') };
     try { await metaIdb('readwrite', s => s.put(sy.rec, 'syncrec')); } catch { /* the next sync simply reads again */ }
+    if (!silent) showMissingClocks(miss);   // at start-up only the status line mentions them
   } catch (e) {
     notes.push('the folder could not be read completely');
     sy.rec = { ...sy.rec, summary: notes.join(' · ') };

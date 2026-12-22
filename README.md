@@ -74,4 +74,5 @@ auch Netzlaufwerke; der Ordner wird nur gelesen). „Sync now“ liest neue und 
   Xmas-Varianten und Beschreibungen der Standard-Clock bleiben. „Back to the original clock“ im Clock-Fenster stellt die Excel-Clock wieder her, bis sich eine Datei ändert.
 - Alle anderen `.txt`/`.csv`-Dateien werden als Format-Export gelesen (Format steht im Export). Mehrere Dateien desselben Formats: die jüngste gewinnt.
 - Ändert sich eine Datei, ersetzt sie die zugehörigen Daten (Clock-Nummer bzw. Format). Manuelle Änderungen an einer Clock gehen dabei verloren, unveränderte Dateien lassen sie unberührt.
+- Nach jedem manuellen „Sync now“ erscheint die Meldung „Missing broadcast clocks“: Formate ganz ohne Clock und Formate, für die noch keine Clock-Datei im Ordner liegt (sie zeigen weiter die Clock aus der Excel). Beim automatischen Sync beim Start nennt nur die Statuszeile die Anzahl.
 - Dateien, die aus dem Ordner verschwinden, löschen keine Daten. Alles bleibt nur im Browser dieses Geräts.
