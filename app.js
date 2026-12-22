@@ -129,7 +129,7 @@ function startApp(data) {
   state.clockEdits = loadClockEdits();
   state.customClocks = loadCustomClocks();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch { /* optional: keep saved clock changes from being evicted */ }
-  loadMeta();
+  loadMeta().then(loadSync).then(() => syncFolder({ silent: true }));
   loadDir().then(h => { if (h && h.kind === 'directory') { state.dir = h; } updateSampleBar(); });
   renderFormats(); renderFormative(); renderCalc(); route();
 }
@@ -373,7 +373,22 @@ async function loadMeta() {
   } catch { /* metadata is optional */ }
 }
 
-async function importMeta(files) {   // one export file per format; formats in the new files replace their old titles, all other formats stay
+async function mergeMeta(done) {   // done: [{file, res}] in processing order; a format in newer data replaces its old titles, all other formats stay
+  let tracks = state.meta ? state.meta.tracks : [];
+  const names = { ...(state.meta ? state.meta.names : {}) };
+  for (const d of done) {
+    const keys = new Set(Object.keys(d.res.names));
+    tracks = tracks.filter(t => !keys.has(t.f)).concat(d.res.tracks);
+    Object.assign(names, d.res.names);
+  }
+  const obj = { v: 1, date: new Date().toISOString(), file: done.map(d => d.file.name).join(', '), names, tracks };
+  let stored = true;
+  try { await metaIdb('readwrite', s => s.put(obj, 'main')); } catch { stored = false; }
+  clearMeta(); setMeta(obj); renderMetaUi(); updateSuggest();
+  return stored;
+}
+
+async function importMeta(files) {   // one export file per format
   const done = [], problems = [];
   let noRelease = 0, badGender = 0, badCode = 0, badLang = 0;
   for (const file of files) {
@@ -382,13 +397,7 @@ async function importMeta(files) {   // one export file per format; formats in t
     done.push({ file, res }); noRelease += res.noRelease; badGender += res.badGender; badCode += res.badCode; badLang += res.badLang;
   }
   if (!done.length) { showMessage('Import failed', problems.join('<br>')); return; }
-  const fresh = new Set(done.flatMap(d => Object.keys(d.res.names)));
-  const old = state.meta ? state.meta.tracks.filter(t => !fresh.has(t.f)) : [];
-  const names = { ...(state.meta ? state.meta.names : {}), ...Object.assign({}, ...done.map(d => d.res.names)) };
-  const obj = { v: 1, date: new Date().toISOString(), file: done.map(d => d.file.name).join(', '), names, tracks: old.concat(...done.map(d => d.res.tracks)) };
-  let stored = true;
-  try { await metaIdb('readwrite', s => s.put(obj, 'main')); } catch { stored = false; }
-  clearMeta(); setMeta(obj); renderMetaUi(); updateSuggest();
+  const stored = await mergeMeta(done);
   const mi = state.metaInfo;
   const perFormat = done.flatMap(d => Object.entries(d.res.names).map(([k, n]) => `${esc(n)} (${nf.format(d.res.tracks.filter(t => t.f === k).length)})`));
   showMessage('Metadata imported',
@@ -416,6 +425,101 @@ function downloadMetaTemplate() {
   a.download = 'metadata-template.csv';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ============================================================
+   Sync folder (File System Access API, Chrome/Edge on a computer)
+   One folder holds the format exports and the clock exports. "Sync" reads the files that are new or changed
+   since the last sync (name + size + modification time) and updates the metadata and the own clocks.
+   Nothing is written to the folder, nothing is uploaded; formats without a file in the folder keep their data.
+   ============================================================ */
+
+state.sync = { dir: null, rec: { files: {}, date: null, summary: '' }, busy: false };
+const syncStatus = t => { $('#sync-status').textContent = t; };
+
+function updateSyncBar() {
+  const s = state.sync;
+  if (!FS_OK) { $('#sync-btn').hidden = $('#sync-now').hidden = $('#sync-all').hidden = true; syncStatus('Syncing a folder needs Chrome or Edge on a computer.'); return; }
+  $('#sync-btn').textContent = s.dir ? 'Change sync folder' : 'Choose sync folder';
+  $('#sync-now').hidden = $('#sync-all').hidden = !s.dir;
+  if (!s.busy) syncStatus(!s.dir ? 'No sync folder chosen yet (format exports and clocks).' : `Folder: ${s.dir.name}${s.rec.date ? ` · last sync ${new Date(s.rec.date).toLocaleString('en-GB')} · ${s.rec.summary}` : ' · not synced yet'}`);
+}
+
+async function loadSync() {
+  try {
+    const [h, rec] = await Promise.all([metaIdb('readonly', s => s.get('syncdir')), metaIdb('readonly', s => s.get('syncrec'))]);
+    if (h && h.kind === 'directory') state.sync.dir = h;
+    if (rec && rec.files) state.sync.rec = rec;
+  } catch { /* sync is optional */ }
+  updateSyncBar();
+}
+
+async function chooseSyncFolder() {
+  try {
+    const h = await showDirectoryPicker({ id: 'posmf-sync', mode: 'read' });
+    state.sync.dir = h; state.sync.rec = { files: {}, date: null, summary: '' };
+    await metaIdb('readwrite', s => s.put(h, 'syncdir'));
+  } catch (e) { if (e && e.name !== 'AbortError') showMessage('Oops …', 'The folder could not be opened.'); return; }
+  await syncFolder({ force: true });
+}
+
+async function syncFolder({ force = false, silent = false } = {}) {   // silent: at start-up, only if the browser still allows the folder
+  const sy = state.sync, dir = sy.dir;
+  if (!dir || sy.busy) return;
+  try {
+    let perm = await dir.queryPermission({ mode: 'read' });
+    if (perm !== 'granted' && !silent) perm = await dir.requestPermission({ mode: 'read' });
+    if (perm !== 'granted') { if (!silent) syncStatus('No access to the folder.'); return; }
+  } catch { return; }
+  sy.busy = true; syncStatus('Syncing …');
+  const exportsDone = [], clocksDone = [], notes = [];
+  let unchanged = 0;
+  try {
+    const seen = {}, changed = [];
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind !== 'file' || !/\.(txt|csv|xml)$/i.test(name)) continue;
+      const file = await h.getFile(), sig = `${file.lastModified}:${file.size}`;
+      seen[name] = sig;
+      if (force || sy.rec.files[name] !== sig) changed.push({ name, file }); else unchanged++;
+    }
+    changed.sort((a, b) => a.file.lastModified - b.file.lastModified);   // the newest file of a format is applied last and wins
+    const metaDone = [], unknown = [];
+    for (const { name, file } of changed) {
+      if (file.size > 30e6) { notes.push(`${name} is too large`); continue; }
+      const text = decodeCsv(await file.arrayBuffer());
+      if (/<mmClock[\s>]/.test(text)) {   // clock export
+        const f = formatOfClockFile(name);
+        if (!f) { unknown.push(name); continue; }
+        if (f.clock) { notes.push(`${name}: ${f.name} has a standard clock, not replaced`); continue; }
+        const r = clockItemsOf(name, text);
+        notes.push(...r.problems.map(p => p.replace(/&[a-z]+;/g, '')));
+        if (r.items.length) { applyClockItems(f, r.items); clocksDone.push(...r.items.map(x => x.name)); }
+      } else {   // format export
+        const res = parseMeta(parseCsvText(text));
+        if (res.error) { unknown.push(name); continue; }
+        metaDone.push({ file, res });
+        exportsDone.push(...Object.values(res.names));
+      }
+    }
+    if (metaDone.length) await mergeMeta(metaDone);
+    if (clocksDone.length) { saveCustomClocks(); if ($('#clockdlg').open) renderClocks(); updateSuggest(); }
+    const gone = Object.keys(sy.rec.files).filter(n => !(n in seen));
+    if (unknown.length) notes.push(`not recognised: ${unknown.slice(0, 4).join(', ')}${unknown.length > 4 ? ' …' : ''}`);
+    if (gone.length) notes.push(`no longer in the folder: ${gone.length} file(s), their data was kept`);
+    if (metaDone.length) { const mi = state.metaInfo; if (mi && mi.unmatched.length) notes.push(`export not matched to a format: ${mi.unmatched.slice(0, 3).map(([n]) => n).join(', ')}`); }
+    const parts = [];
+    if (exportsDone.length) parts.push(`${exportsDone.length} export${exportsDone.length === 1 ? '' : 's'} (${[...new Set(exportsDone)].slice(0, 4).join(', ')}${new Set(exportsDone).size > 4 ? ' …' : ''})`);
+    if (clocksDone.length) parts.push(`${clocksDone.length} clock${clocksDone.length === 1 ? '' : 's'} (${clocksDone.slice(0, 4).join(', ')}${clocksDone.length > 4 ? ' …' : ''})`);
+    if (!parts.length) parts.push('everything up to date');
+    if (unchanged) parts.push(`${unchanged} unchanged`);
+    sy.rec = { files: seen, date: new Date().toISOString(), summary: [...parts, ...notes].join(' · ') };
+    try { await metaIdb('readwrite', s => s.put(sy.rec, 'syncrec')); } catch { /* the next sync simply reads again */ }
+  } catch (e) {
+    notes.push('the folder could not be read completely');
+    sy.rec = { ...sy.rec, summary: notes.join(' · ') };
+  } finally {
+    sy.busy = false; updateSyncBar();
+  }
 }
 
 /* ============================================================
@@ -794,24 +898,30 @@ function parseClockFile(text) {
   return { clocks };
 }
 
-async function importClockFiles(files) {   // clock exports "Format-Name_Clock-Name_Clock-Number" -> one clock list each (any number of clocks)
-  const f = state.clockFormat;
-  if (!f || f.clock) return;
-  const cur = state.customClocks[f.name] || { lists: [] };
-  const done = [], problems = [], found = [];
-  for (const file of files) {
-    const base = file.name.replace(/\.[^.]+$/, '');
-    const res = parseClockFile(await file.text());
-    if (res.error) { problems.push(`${esc(file.name)}: ${res.error}`); continue; }
-    for (const c of res.clocks) {
-      const labels = c.labels.slice(0, MAX_POS);
-      if (!labels.length) { problems.push(`${esc(file.name)}: ${esc(c.name || 'clock')} has no category positions.`); continue; }
-      const title = res.clocks.length > 1 ? (c.name || base) : base;   // one clock per file: the clock is named like the file
-      const num = +((/_(\d+)$/.exec(title) || /(\d+)\s*$/.exec(title) || /(\d+)\s*$/.exec(c.name) || [])[1]) || null;
-      found.push({ num, name: title, labels, cut: c.labels.length > MAX_POS });
-    }
+function clockItemsOf(fileName, text) {   // clock export "Format-Name_Clock-Name_Clock-Number" -> [{num, name, labels, cut}]
+  const base = fileName.replace(/\.[^.]+$/, '');
+  const res = parseClockFile(text);
+  if (res.error) return { items: [], problems: [`${esc(fileName)}: ${res.error}`] };
+  const items = [], problems = [];
+  for (const c of res.clocks) {
+    const labels = c.labels.slice(0, MAX_POS);
+    if (!labels.length) { problems.push(`${esc(fileName)}: ${esc(c.name || 'clock')} has no category positions.`); continue; }
+    const title = res.clocks.length > 1 ? (c.name || base) : base;   // one clock per file: the clock is named like the file
+    const num = +((/_(\d+)$/.exec(title) || /(\d+)\s*$/.exec(title) || /(\d+)\s*$/.exec(c.name) || [])[1]) || null;
+    items.push({ num, name: title, labels, cut: c.labels.length > MAX_POS });
   }
-  for (const x of found) {
+  return { items, problems };
+}
+
+function formatOfClockFile(fileName) {   // "AC - Main_Young_Clock_1.txt" -> the format "AC - Main_Young" (the last two parts are clock name and number)
+  const m = /^(.*)_([^_]+)_(\d+)$/.exec(fileName.replace(/\.[^.]+$/, ''));
+  return m ? state.data.formats.find(f => plain(f.name) === plain(m[1])) || null : null;
+}
+
+function applyClockItems(f, items) {   // puts imported clocks into the own clock of format f; returns one line per clock
+  const cur = state.customClocks[f.name] || { lists: [] };
+  const done = [];
+  for (const x of items) {
     const num = x.num || Math.max(0, ...cur.lists.map(l => l.num)) + 1;
     const at = cur.lists.findIndex(l => l.num === num);
     const entry = { num, name: x.name, labels: x.labels };
@@ -820,7 +930,17 @@ async function importClockFiles(files) {   // clock exports "Format-Name_Clock-N
     done.push(`${esc(x.name)}: ${x.labels.length} positions${x.cut ? `, only the first ${MAX_POS} were taken` : ''}`);
   }
   cur.lists.sort((a, b) => a.num - b.num);
-  if (done.length) { state.customClocks[f.name] = cur; saveCustomClocks(); renderClocks(); updateSuggest(); }
+  if (done.length) state.customClocks[f.name] = cur;
+  return done;
+}
+
+async function importClockFiles(files) {   // any number of clocks into the clock of the format shown in the dialog
+  const f = state.clockFormat;
+  if (!f || f.clock) return;
+  const items = [], problems = [];
+  for (const file of files) { const r = clockItemsOf(file.name, await file.text()); items.push(...r.items); problems.push(...r.problems); }
+  const done = applyClockItems(f, items);
+  if (done.length) { saveCustomClocks(); renderClocks(); updateSuggest(); }
   showMessage(done.length ? 'Clock imported' : 'Import failed', [...done, ...problems].join('<br>'));
 }
 
@@ -1197,6 +1317,9 @@ function bind() {
     if (files.length) { try { await importMeta(files); } catch { showMessage('Import failed', 'The file could not be read.'); } }
   });
   $('#meta-tpl').addEventListener('click', downloadMetaTemplate);
+  $('#sync-btn').addEventListener('click', chooseSyncFolder);
+  $('#sync-now').addEventListener('click', () => syncFolder());
+  $('#sync-all').addEventListener('click', () => syncFolder({ force: true }));
   $('#meta-reset').addEventListener('click', () => { if (confirm('Remove the imported track metadata from this device?')) resetMeta(); });
   [['#fp-genres', 'genre', 'genres'], ['#fp-moods', 'mood', 'moods']].forEach(([id, attr, key]) => $(id).addEventListener('click', e => {
     const b = e.target.closest(`[data-${attr}]`); if (!b) return;

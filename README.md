@@ -62,3 +62,14 @@ Clock-Exporte aus MusicMaster (XML) lassen sich über „Import clock file“ ei
 (derselbe Nummer-Import ersetzt die alte Clock). Jedes Element der Datei wird eine Position, in der Reihenfolge der Datei; die Kategorie-Bezeichnung
 ist der Text zwischen `<element …>` und `<properties>`. Die Drop-Downs enthalten nur die Kategorien aus den importierten Dateien (in Dateireihenfolge).
 Bei mehr als zwei Clocks stehen die Karten zu zweit nebeneinander, weitere darunter; die Fensterbreite bleibt gleich.
+
+## Sync-Ordner (Format-Exporte und Clocks)
+
+Auf der Formats-Seite wählt „Choose sync folder“ einmalig den Ordner, in dem die Format-Exporte und Clock-Exporte liegen (Chrome/Edge am Computer,
+auch Netzlaufwerke; der Ordner wird nur gelesen). „Sync now“ liest neue und geänderte Dateien (Name, Größe, Änderungsdatum) und aktualisiert die Daten;
+„Re-read all files“ liest alles neu. Beim Start synchronisiert die App automatisch, sofern der Browser den Zugriff auf den Ordner noch erlaubt.
+
+- XML-Dateien mit `<mmClock>` sind Clocks. Das Format ergibt sich aus dem Dateinamen `Format-Name_Clock-Name_Clock-Nummer`; Formate mit Standard-Clock werden nicht ersetzt.
+- Alle anderen `.txt`/`.csv`-Dateien werden als Format-Export gelesen (Format steht im Export). Mehrere Dateien desselben Formats: die jüngste gewinnt.
+- Ändert sich eine Datei, ersetzt sie die zugehörigen Daten (Clock-Nummer bzw. Format). Manuelle Änderungen an einer Clock gehen dabei verloren, unveränderte Dateien lassen sie unberührt.
+- Dateien, die aus dem Ordner verschwinden, löschen keine Daten. Alles bleibt nur im Browser dieses Geräts.
