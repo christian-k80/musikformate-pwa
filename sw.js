@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'posmf-gh-v46';
+const CACHE = 'posmf-gh-v47';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'theme.js', 'data.enc.json', 'manifest.webmanifest',
   'icons/logo.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'

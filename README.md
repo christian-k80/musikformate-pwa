@@ -69,7 +69,9 @@ Auf der Formats-Seite wählt „Choose sync folder“ einmalig den Ordner, in de
 auch Netzlaufwerke; der Ordner wird nur gelesen). „Sync now“ liest neue und geänderte Dateien (Name, Größe, Änderungsdatum) und aktualisiert die Daten;
 „Re-read all files“ liest alles neu. Beim Start synchronisiert die App automatisch, sofern der Browser den Zugriff auf den Ordner noch erlaubt.
 
-- XML-Dateien mit `<mmClock>` sind Clocks. Das Format ergibt sich aus dem Dateinamen `Format-Name_Clock-Name_Clock-Nummer`; Formate mit Standard-Clock werden nicht ersetzt.
+- XML-Dateien mit `<mmClock>` sind Clocks. Zwei Namensformen: `Clocks_<Format>.txt` (alle Clocks des Formats in einer Datei; Groß-/Kleinschreibung, Bindestriche und Leerzeichen im Formatnamen sind egal, also `Clocks_AC Main France` = „AC - Main France“) und `Format-Name_Clock-Name_Clock-Nummer.txt` (eine Clock je Datei).
+  Die Clocks heißen `<Format>_<Clock-Name aus der Datei>` bzw. wie die Datei. Bei Formaten mit Standard-Clock (aus der Excel) ersetzen die Dateien die Positionen, Rotation und Diagramme;
+  Xmas-Varianten und Beschreibungen der Standard-Clock bleiben. „Back to the original clock“ im Clock-Fenster stellt die Excel-Clock wieder her, bis sich eine Datei ändert.
 - Alle anderen `.txt`/`.csv`-Dateien werden als Format-Export gelesen (Format steht im Export). Mehrere Dateien desselben Formats: die jüngste gewinnt.
 - Ändert sich eine Datei, ersetzt sie die zugehörigen Daten (Clock-Nummer bzw. Format). Manuelle Änderungen an einer Clock gehen dabei verloren, unveränderte Dateien lassen sie unberührt.
 - Dateien, die aus dem Ordner verschwinden, löschen keine Daten. Alles bleibt nur im Browser dieses Geräts.

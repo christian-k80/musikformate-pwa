@@ -488,12 +488,11 @@ async function syncFolder({ force = false, silent = false } = {}) {   // silent:
       if (file.size > 30e6) { notes.push(`${name} is too large`); continue; }
       const text = decodeCsv(await file.arrayBuffer());
       if (/<mmClock[\s>]/.test(text)) {   // clock export
-        const f = formatOfClockFile(name);
-        if (!f) { unknown.push(name); continue; }
-        if (f.clock) { notes.push(`${name}: ${f.name} has a standard clock, not replaced`); continue; }
-        const r = clockItemsOf(name, text);
+        const info = clockFileInfo(name);
+        if (!info) { unknown.push(name); continue; }
+        const r = clockItemsOf(name, text, info);
         notes.push(...r.problems.map(p => p.replace(/&[a-z]+;/g, '')));
-        if (r.items.length) { applyClockItems(f, r.items); clocksDone.push(...r.items.map(x => x.name)); }
+        if (r.items.length) { applyClockItems(info.format, r.items, { replaceAll: info.whole }); clocksDone.push(...r.items.map(x => x.name)); }
       } else {   // format export
         const res = parseMeta(parseCsvText(text));
         if (res.error) { unknown.push(name); continue; }
@@ -892,37 +891,46 @@ function parseClockFile(text) {
       const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('').trim();
       labels.push(own || (cat.textContent || '').trim());
     });
-    clocks.push({ name, num: num === 2 ? 2 : 1, labels });
+    clocks.push({ name, num: num || null, labels });
   });
   if (!clocks.length) return { error: 'No clock found in the file (expected <mmClock> elements).' };
   return { clocks };
 }
 
-function clockItemsOf(fileName, text) {   // clock export "Format-Name_Clock-Name_Clock-Number" -> [{num, name, labels, cut}]
+function clockFileInfo(fileName) {   // -> {format, whole} or null; the format is matched ignoring case, hyphens and spaces
+  const base = fileName.replace(/\.[^.]+$/, '');
+  const find = n => state.data.formats.find(f => plain(f.name) === plain(n)) || null;
+  const w = /^clocks?[_\s-]+(.+)$/i.exec(base);          // "Clocks_AC - Main": every clock of the format is in this file
+  if (w && find(w[1])) return { format: find(w[1]), whole: true };
+  const m = /^(.*)_([^_]+)_(\d+)$/.exec(base);           // "AC - Main_Young_Clock_1": one clock per file
+  if (m && find(m[1])) return { format: find(m[1]), whole: false };
+  return null;
+}
+
+function clockItemsOf(fileName, text, info) {   // clock export -> [{num, name, labels, cut}]; clocks of a whole-format file are named Format_Clock-Name
   const base = fileName.replace(/\.[^.]+$/, '');
   const res = parseClockFile(text);
   if (res.error) return { items: [], problems: [`${esc(fileName)}: ${res.error}`] };
+  const whole = info && info.whole;
   const items = [], problems = [];
   for (const c of res.clocks) {
     const labels = c.labels.slice(0, MAX_POS);
     if (!labels.length) { problems.push(`${esc(fileName)}: ${esc(c.name || 'clock')} has no category positions.`); continue; }
-    const title = res.clocks.length > 1 ? (c.name || base) : base;   // one clock per file: the clock is named like the file
-    const num = +((/_(\d+)$/.exec(title) || /(\d+)\s*$/.exec(title) || /(\d+)\s*$/.exec(c.name) || [])[1]) || null;
+    const title = whole ? `${info.format.name}_${c.name || 'Clock'}` : (res.clocks.length > 1 ? (c.name || base) : base);   // otherwise: named like the file
+    const num = whole ? c.num : +((/_(\d+)$/.exec(title) || /(\d+)\s*$/.exec(title) || /(\d+)\s*$/.exec(c.name) || [])[1]) || null;
     items.push({ num, name: title, labels, cut: c.labels.length > MAX_POS });
   }
   return { items, problems };
 }
 
-function formatOfClockFile(fileName) {   // "AC - Main_Young_Clock_1.txt" -> the format "AC - Main_Young" (the last two parts are clock name and number)
-  const m = /^(.*)_([^_]+)_(\d+)$/.exec(fileName.replace(/\.[^.]+$/, ''));
-  return m ? state.data.formats.find(f => plain(f.name) === plain(m[1])) || null : null;
-}
-
-function applyClockItems(f, items) {   // puts imported clocks into the own clock of format f; returns one line per clock
-  const cur = state.customClocks[f.name] || { lists: [] };
+function applyClockItems(f, items, { replaceAll = false } = {}) {   // puts imported clocks into the clock of format f; returns one line per clock
+  // replaceAll: the file holds every clock of the format, so the old clocks are dropped first
+  // a format with a standard clock gets it replaced (std flag); clock numbers within a format are unique
+  const cur = replaceAll || !state.customClocks[f.name] ? { lists: [], cats: [] } : state.customClocks[f.name];
   const done = [];
   for (const x of items) {
-    const num = x.num || Math.max(0, ...cur.lists.map(l => l.num)) + 1;
+    let num = x.num;
+    if (!num || (replaceAll && cur.lists.some(l => l.num === num))) num = Math.max(0, ...cur.lists.map(l => l.num)) + 1;
     const at = cur.lists.findIndex(l => l.num === num);
     const entry = { num, name: x.name, labels: x.labels };
     if (at >= 0) cur.lists[at] = entry; else cur.lists.push(entry);   // the same clock number replaces its old list
@@ -930,6 +938,7 @@ function applyClockItems(f, items) {   // puts imported clocks into the own cloc
     done.push(`${esc(x.name)}: ${x.labels.length} positions${x.cut ? `, only the first ${MAX_POS} were taken` : ''}`);
   }
   cur.lists.sort((a, b) => a.num - b.num);
+  if (f.clock) cur.std = true; else delete cur.std;
   if (done.length) state.customClocks[f.name] = cur;
   return done;
 }
@@ -971,13 +980,24 @@ function clockList(title, key, labels, editable) {
   </section>`;
 }
 
-const baseClock = () => state.clockFormat && !state.clockFormat.clock && state.customClocks[state.clockFormat.name] ? customClockOf(state.clockFormat) : (state.data.clocks || []).find(x => x.id === state.clockId);
+function overrideOf(std, e) {   // standard clock whose positions were replaced by the synced clock files (id, xmas variants and descriptions stay)
+  const used = e.lists.flatMap(l => l.labels);
+  return { ...std, custom: true, synced: true, imported: true, lists: e.lists, alt: undefined, clock1: undefined, clock2: undefined,
+    categories: [...new Set([...(e.cats || []), ...used].filter(Boolean))] };
+}
+function clockOfFormat(f) {   // the clock shown and rated for a format: standard, standard replaced by synced files, or own clock
+  const std = f.clock ? (state.data.clocks || []).find(c => c.id === f.clock) : null;
+  const e = state.customClocks[f.name];
+  if (std) return e && e.std ? overrideOf(std, e) : std;
+  return customClockOf(f);
+}
+const baseClock = () => state.clockFormat ? clockOfFormat(state.clockFormat) : (state.data.clocks || []).find(x => x.id === state.clockId);
 const currentClock = () => {   // the clock shown in the dialog: standard, or one of the xmas weeks (own id so its edits are stored separately)
   const b = baseClock();
   if (b && state.clockMode === 'xmas' && b.xmas) {
     const x = b.xmas.find(w => w.week === state.xmasWeek) || b.xmas[0];
     state.xmasWeek = x.week;
-    return { ...b, id: `${b.id}:xmas:${x.week}`, categories: x.categories, clock1: x.clock1, clock2: x.clock2, alt: undefined };
+    return { ...b, id: `${b.id}:xmas:${x.week}`, categories: x.categories, clock1: x.clock1, clock2: x.clock2, alt: undefined, custom: false, synced: false, lists: undefined, imported: false };
   }
   return b;
 };
@@ -1004,7 +1024,7 @@ function rotationHtml(c) {
   const un = sets.map(x => x.labels.filter(l => l === '').length);
   const num = v => `<td class="rc"><div class="rcell"><span class="rn">${v}</span></div></td>`;
   const unRow = un.some(Boolean) ? `<tr><td><span class="dot" data-color="#888888"></span>not assigned yet</td>${un.map(num).join('')}</tr>` : '';
-  return `<div class="fc-head"><span class="fc-title">Rotation</span>${state.clockEdits[c.id] ? '<button type="button" class="pill" id="clock-reset">Reset to original</button>' : ''}</div>
+  return `<div class="fc-head"><span class="fc-title">Rotation</span>${!c.custom && state.clockEdits[c.id] ? '<button type="button" class="pill" id="clock-reset">Reset to original</button>' : ''}</div>
       <table class="rot ${c.custom ? 'custom' : ''} ${sets.length > 2 ? 'many' : ''}">
         <thead><tr><th>Category</th>${sets.map(x => `<th>${esc(x.title)}</th>`).join('')}</tr></thead>
         <tbody>${rows}${unRow}</tbody>
@@ -1036,7 +1056,8 @@ function renderClocks() {   // renders the clock of state.clockId into the clock
       <button type="button" class="pill pill-xmas ${state.clockMode === 'xmas' ? 'on' : ''}" data-cmode="xmas" aria-pressed="${state.clockMode === 'xmas'}">Xmas</button>
       ${state.clockMode === 'xmas' ? `<span class="cm-sep"></span>${b.xmas.map(w => `<button type="button" class="pill ${w.week === state.xmasWeek ? 'on' : ''}" data-cweek="${esc(w.week)}" aria-pressed="${w.week === state.xmasWeek}">${esc(w.week)}</button>`).join('')}` : ''}
     </div>` : ''}
-    ${c.custom ? `<div class="fp-find">${sizeInputs(sets.map(x => ({ name: x.title, n: x.labels.length })))}<label class="btn secondary small" for="clock-file">Import clock file</label><button type="button" class="btn ghost small" id="cc-delete">Delete clock</button></div>` : ''}
+    ${c.synced ? `<p class="hint">These positions come from the sync folder: a changed clock file replaces them. <button type="button" class="linkbtn" id="cc-original">Back to the original clock</button></p>` : ''}
+    ${c.custom && !c.synced ? `<div class="fp-find">${sizeInputs(sets.map(x => ({ name: x.title, n: x.labels.length })))}<label class="btn secondary small" for="clock-file">Import clock file</label><button type="button" class="btn ghost small" id="cc-delete">Delete clock</button></div>` : ''}
     <p class="clock-meta">${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
     <section class="fcard static" id="rot-card">${rotationHtml(c)}</section>
     <p class="hint">Change any position with its drop-down – the percentages and charts update automatically. Your changes are saved on this device.${c.custom ? (c.imported ? ' The categories come from the imported clock files.' : ' The category list contains all categories of the standard clocks.') : ''}</p>
@@ -1172,8 +1193,8 @@ function updateSuggest() {
   const phaseIdx = +$('#fp-phase').value, ph = state.data.formative.phases[phaseIdx];
   const win = targetWindow(from, to, phaseIdx);
   // language rule: formats with English titles are always suggested; country formats only if their language is selected
-  const own = state.data.formats.map(f => ({ f, c: f.clock ? null : customClockOf(f) })).filter(x => x.c && clockSets(x.c).some(set => set.labels.some(Boolean)));   // own clocks with at least one assigned position
-  const rated = [...(state.data.clocks || []).map(c => ({ c, f: state.data.formats.find(f => f.clock === c.id) })).filter(x => x.f), ...own].map(x => ({ ...x, m: clockMatch(x.c, win) }))
+  const rated = state.data.formats.map(f => ({ f, c: clockOfFormat(f) })).filter(x => x.c && clockSets(x.c).some(set => set.labels.some(Boolean)))   // clocks with at least one assigned position
+    .map(x => ({ ...x, m: clockMatch(x.c, win) }))
     .map(x => ({ ...x, mm: metaMatch(x.f, win) }));
   const byLang = rated.filter(x => { const fl = x.f.langs || ['English']; return fl.includes('English') || fl.some(l => state.langs.has(l)); });
   // genre / mood rule: a format is only suggested if it has titles from the target years that match the selected genre(s) AND mood(s)
@@ -1378,6 +1399,8 @@ function bind() {
       saveCustomClocks(); renderClocks(); updateSuggest();
     } else if (e.target.closest('#cc-delete')) {
       if (!confirm(`Delete the broadcast clock of ${f.name}?`)) return;
+      delete state.customClocks[f.name]; saveCustomClocks(); renderClocks(); updateSuggest();
+    } else if (e.target.closest('#cc-original')) {   // synced clock -> the clock of the sheet again (until a clock file changes)
       delete state.customClocks[f.name]; saveCustomClocks(); renderClocks(); updateSuggest();
     }
   });
