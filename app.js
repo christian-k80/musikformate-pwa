@@ -1197,9 +1197,10 @@ function targetWindow(from, to, phaseIdx) {   // release years of the chosen pha
   return [year - to + ph[phaseIdx].start, Math.min(year, year - from + end)];
 }
 
-function clockMatch(c, win) {
+function clockMatch(c, win, titles) {   // titles: the imported export of the format (release years); without it the share comes from the period overlap
   const all = clockSets(c).flatMap(x => x.labels).filter(l => catYears(l, c) !== 'ignore'), n = all.length;   // ignored categories do not count at all
   if (!n) return { score: 0, undated: 0, hits: [] };
+  const years = titles && titles.some(x => x.y) ? titles.filter(x => x.y).map(x => x.y[0]) : null;
   const per = {};   // label -> {count, frac}
   let score = 0, undated = 0;
   for (const label of all) {
@@ -1207,7 +1208,11 @@ function clockMatch(c, win) {
     per[label] = per[label] || { count: 0, frac: 0 };
     per[label].count++;
     if (!y) { undated++; continue; }
-    const ov = Math.max(0, Math.min(y[1], win[1]) - Math.max(y[0], win[0]) + 1) / (y[1] - y[0] + 1);
+    let ov;
+    if (years) {   // from the export: share of the format's titles of this category period that were released in the target years
+      const pool = years.filter(v => v >= y[0] && v <= y[1]);
+      ov = pool.length ? pool.filter(v => v >= win[0] && v <= win[1]).length / pool.length : 0;
+    } else ov = Math.max(0, Math.min(y[1], win[1]) - Math.max(y[0], win[0]) + 1) / (y[1] - y[0] + 1);
     per[label].frac = ov; score += ov;
   }
   const hits = Object.entries(per).filter(([, v]) => v.frac > 0).sort((a, b) => b[1].count * b[1].frac - a[1].count * a[1].frac);
@@ -1228,7 +1233,7 @@ function updateSuggest() {
   const win = targetWindow(from, to, phaseIdx);
   // language rule: formats with English titles are always suggested; country formats only if their language is selected
   const rated = state.data.formats.map(f => ({ f, c: clockOfFormat(f) })).filter(x => x.c && clockSets(x.c).some(set => set.labels.some(Boolean)))   // clocks with at least one assigned position
-    .map(x => ({ ...x, m: clockMatch(x.c, win) }))
+    .map(x => ({ ...x, m: clockMatch(x.c, win, state.metaIdx && state.metaIdx.get(x.f.id)) }))
     .map(x => ({ ...x, mm: metaMatch(x.f, win) }));
   // no language selected: formats with English titles; a language selected: only formats that really have titles in it (imported language column if there is one, else the language of the format; for German also a clock with GP1/GP2 German Pop positions)
   const gpClock = c => c && clockSets(c).some(set => set.labels.some(v => /^GP\d|german/i.test(v)));   // a clock with German Pop positions (GP1 / GP2) plays German titles
