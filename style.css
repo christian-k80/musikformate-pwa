@@ -502,3 +502,4 @@ select.cat option { background: #fff; color: #1b1b1b; }
 #rot-card .rot.many { min-width: max-content; }   /* only 3+ clocks may need the scrollbar */
 #rot-card .rot td:first-child, #rot-card .rot th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }   /* the category stays visible while scrolling */
 .cc-actions { margin-top: 12px; }
+.cat-period { color: var(--muted); font-size: .85em; margin-left: 4px; white-space: nowrap; }   /* release period from the export, right of the category name */

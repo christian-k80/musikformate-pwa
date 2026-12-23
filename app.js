@@ -1005,7 +1005,7 @@ function clockList(title, key, labels, editable) {
     <div class="fc-head"><span class="fc-title">${esc(title)}</span><span class="fc-count">${labels.length}</span></div>
     <ol class="poslist">
       ${labels.map((l, i) => `<li><span class="pn">${i + 1}</span>${editable
-        ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${catColor(l)}" aria-label="${esc(title)} position ${i + 1}">${c.custom ? `<option value=""${l === '' ? ' selected' : ''}>– select –</option>` : ''}${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        ? `<select class="cat" data-list="${key}" data-i="${i}" data-color="${catColor(l)}" aria-label="${esc(title)} position ${i + 1}">${c.custom ? `<option value=""${l === '' ? ' selected' : ''}>– select –</option>` : ''}${c.categories.map(o => `<option value="${esc(o)}"${o === l ? ' selected' : ''}>${esc(o)}${exportPeriod(o) ? ` ${exportPeriod(o)}` : ''}</option>`).join('')}</select>`
         : `<span class="cat" data-color="${catColor(l)}">${esc(l)}</span>`}</li>`).join('')}
     </ol>
     ${editable ? `<div class="pies" data-pie="${key}">${pieSvg(title, labels)}</div>` : ''}
@@ -1046,13 +1046,19 @@ function pieSvg(title, list) {   // donut with one equal slice per position, in 
   return `<figure class="pie"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(title)} positions">${out}<text x="60" y="64" text-anchor="middle" class="pie-n">${n}</text></svg><figcaption>${esc(title)}</figcaption></figure>`;
 }
 
+function exportPeriod(label) {   // release period of the category in the imported export of the format shown ("SP - SoftPop" -> "1977-2026"); '' if unknown or already part of the label
+  const t = state.clockFormat && state.metaIdx && state.metaIdx.get(state.clockFormat.id);
+  if (!t || /\d{4}\s*-\s*\d{4}\s*$/.test(label)) return '';
+  const ys = t.filter(x => x.y && plain(x.c || '') === plain(catCode(label))).flatMap(x => x.y);
+  return ys.length ? `${Math.min(...ys)}-${Math.max(...ys)}` : '';
+}
 function rotationHtml(c) {
   const sets = clockSets(c);
   const rows = c.categories.map(label => {
     const counts = sets.map(x => x.labels.filter(l => l === label).length);
     if (!counts.some(Boolean)) return '';   // categories without any position (0 %) are not shown
     const cell = (v, n) => `<td class="rc"><div class="rcell"><span class="rn">${v}</span><span class="rp">${pct1.format(v / n * 100)} %</span><span class="bar"><i data-color="${catColor(label)}" data-w="${(v / n * 100).toFixed(2)}"></i></span></div></td>`;
-    return `<tr><td><span class="dot" data-color="${catColor(label)}"></span>${esc(label)}</td>${counts.map((v, i) => cell(v, sets[i].labels.length)).join('')}</tr>`;
+    return `<tr><td><span class="dot" data-color="${catColor(label)}"></span>${esc(label)}${exportPeriod(label) ? ` <span class="cat-period">${exportPeriod(label)}</span>` : ''}</td>${counts.map((v, i) => cell(v, sets[i].labels.length)).join('')}</tr>`;
   }).join('');
   const un = sets.map(x => x.labels.filter(l => l === '').length);
   const num = v => `<td class="rc"><div class="rcell"><span class="rn">${v}</span></div></td>`;
