@@ -113,8 +113,21 @@ async function lockNow() {
    App start after unlock
    ============================================================ */
 
+/* Formative phases without overlap (literature: music reminiscence bump about 10-30 years, consensus core 15-25, peaks 13-20):
+   every age belongs to exactly one phase; `end` is the last age of the phase (inclusive) */
+const PHASE_AGES = [[0, 12], [13, 14], [15, 25], [26, 40], [41, null]];
+function fixPhases(F) {
+  if (!F || !F.phases || F.phases.length !== PHASE_AGES.length) return;
+  F.phases.forEach((p, i) => {
+    const [a, b] = PHASE_AGES[i];
+    p.start = a; p.end = b == null ? F.lastEnd : b;
+    p.years = b == null ? `${a}+ Years` : `${a}-${b} Years`;
+  });
+}
+
 function startApp(data) {
   state.data = data;
+  fixPhases(state.data.formative);
   state.data.formats.forEach((f, i) => { f.id = i; f.base = { pool: f.pool, tracks: f.tracks, hqPool: f.hq && f.hq.pool }; });
   applyPoolOverrides();
 
@@ -1165,12 +1178,12 @@ function onClockEdit(sel) {
 /* ============================================================
    Formative period (sheet "formative period")
    Release periods per age are computed from the current year with the same rule as the sheet
-   (birth year + phase start .. next phase start; the last phase ends at lastEnd years of age).
+   (birth year + first age .. birth year + last age of the phase; phases do not overlap).
    ============================================================ */
 
 function fpPeriod(age, i, F, year) {
   const b = year - age, a = b + F.phases[i].start;
-  const e = b + (i + 1 < F.phases.length ? F.phases[i + 1].start : F.lastEnd);
+  const e = b + F.phases[i].end;
   if (a > year) return '';
   if (a === year) return 'Today';
   return `${a}-${e >= year ? 'Today' : e}`;
@@ -1217,8 +1230,7 @@ function catYears(label, c) {   // release period of a clock category; null = un
 
 function targetWindow(from, to, phaseIdx) {   // release years of the chosen phase, for the youngest to the oldest age of the range
   const F = state.data.formative, year = new Date().getFullYear(), ph = F.phases;
-  const end = phaseIdx + 1 < ph.length ? ph[phaseIdx + 1].start : F.lastEnd;
-  return [year - to + ph[phaseIdx].start, Math.min(year, year - from + end)];
+  return [year - to + ph[phaseIdx].start, Math.min(year, year - from + ph[phaseIdx].end)];
 }
 
 function clockMatch(c, win, titles) {   // titles: the imported export of the format (release years); without it the share comes from the period overlap
@@ -1275,6 +1287,7 @@ function updateSuggest() {
   // genre / mood rule: a format is only suggested if it has titles from the target years that match the selected genre(s) AND mood(s)
   const sel = state.genres.size > 0 || state.moods.size > 0;
   const list = byLang.filter(x => !sel || (x.mm && x.mm.hit > 0))
+    .map(x => sel ? { ...x, raw: x.m.score, share: x.mm.hit / x.mm.total, m: { ...x.m, score: x.m.score * x.mm.hit / x.mm.total } } : x)   // with genre / mood: clock match x share of titles that are from the target years AND match
     .sort((a, b) => b.m.score - a.m.score || a.f.name.localeCompare(b.f.name));
   const picked = [state.genres.size ? `genre ${[...state.genres].map(esc).join(' / ')}` : '', state.moods.size ? `mood ${[...state.moods].map(esc).join(' / ')}` : ''].filter(Boolean).join(' and ');
   const pf = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
@@ -1282,15 +1295,16 @@ function updateSuggest() {
   box.innerHTML = `<h3>Suggested formats</h3>
     <p class="hint">${from === to ? `Age ${from}` : `Ages ${from}–${to}`} · ${esc(ph.name)} (${esc(ph.desc)}) → focus on tracks from <strong>${win[0]}${win[1] > win[0] ? '–' + win[1] : ''}</strong>.
     The match is the share of a format's broadcast clock (Clock 1 and 2, standard clock incl. your changes) whose release period lies in these years. NM and AC count like category A0 (current titles), PM categories are ignored, categories without a known release period count as no match.</p>
-    ${sel ? `<p class="hint">Genre / mood filter: only formats with titles from these years that match ${picked} (any of the selected values; genre and mood must both match the same title).</p>` : ''}
+    ${sel ? `<p class="hint">Genre / mood: only formats with titles from these years that match ${picked} are suggested (any of the selected values; genre and mood must both match the same title). The match shown is the clock match multiplied by the share of the format's titles that are from these years and match.</p>` : ''}
     ${list.length ? '' : `<p class="hint"><strong>${byLang.length ? 'No format has titles from these years that match the selected genre(s) / mood(s).' : 'No format matches the selected language(s).'}</strong></p>`}
-    <ol class="sg-list">${list.map(({ f, m, mm }, i) => `<li class="${i === 0 && m.score > 0 ? 'top' : ''}">
+    <ol class="sg-list">${list.map(({ f, m, mm, raw, share }, i) => `<li class="${i === 0 && m.score > 0 ? 'top' : ''}">
       <button type="button" class="sg-row" data-clock-open="${f.id}" aria-label="${esc(f.name)}: ${pf.format(m.score * 100)} % match, open broadcast clock">
         <span class="sg-name">${esc(f.name)}</span>
         <span class="sg-pct">${pf.format(m.score * 100)} %</span>
         <span class="bar"><i data-w="${(m.score * 100).toFixed(1)}"></i></span>
       </button>
       <span class="sg-detail">${m.hits.length ? m.hits.map(h => `${esc(h.label)} (${pf.format(h.share)} %${h.frac < 1 ? ', partly' : ''})`).join(' · ') : 'No category lies in these years.'}</span>
+      ${sel && mm ? `<span class="sg-detail">Ranking: clock match ${pf.format(raw * 100)} % × ${pf.format(share * 100)} % of all titles are from these years and match ${picked}.</span>` : ''}
       ${mm && state.genres.size ? `<span class="sg-detail">Genre ${[...state.genres].map(esc).join(' / ')}: ${nf.format(mm.gAll)} of ${nf.format(mm.total)} titles (${pf.format(mm.gAll / mm.total * 100)} %).</span>` : ''}
       ${mm && state.moods.size ? `<span class="sg-detail">Mood ${[...state.moods].map(esc).join(' / ')}: ${nf.format(mm.mAll)} of ${nf.format(mm.total)} titles (${pf.format(mm.mAll / mm.total * 100)} %).</span>` : ''}
       ${mm ? `<span class="sg-detail">${sel
