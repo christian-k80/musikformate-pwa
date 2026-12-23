@@ -343,7 +343,8 @@ function metaMatch(f, win) {   // titles of the format released in the target ye
   const g = state.genres, m = state.moods;
   const inWin = t.filter(x => x.y && x.y[1] >= win[0] && x.y[0] <= win[1]);
   const hit = inWin.filter(x => (!g.size || x.g.some(v => g.has(v))) && (!m.size || x.m.some(v => m.has(v))));
-  return { total: t.length, inWin: inWin.length, hit: hit.length };
+  return { total: t.length, inWin: inWin.length, hit: hit.length,
+    gAll: g.size ? t.filter(x => x.g.some(v => g.has(v))).length : 0, mAll: m.size ? t.filter(x => x.m.some(v => m.has(v))).length : 0 };   // of all titles of the format: with a selected genre / mood
 }
 
 function renderMetaUi() {
@@ -1285,6 +1286,8 @@ function updateSuggest() {
         <span class="bar"><i data-w="${(m.score * 100).toFixed(1)}"></i></span>
       </button>
       <span class="sg-detail">${m.hits.length ? m.hits.map(h => `${esc(h.label)} (${pf.format(h.share)} %${h.frac < 1 ? ', partly' : ''})`).join(' · ') : 'No category lies in these years.'}</span>
+      ${mm && state.genres.size ? `<span class="sg-detail">Genre ${[...state.genres].map(esc).join(' / ')}: ${nf.format(mm.gAll)} of ${nf.format(mm.total)} titles (${pf.format(mm.gAll / mm.total * 100)} %).</span>` : ''}
+      ${mm && state.moods.size ? `<span class="sg-detail">Mood ${[...state.moods].map(esc).join(' / ')}: ${nf.format(mm.mAll)} of ${nf.format(mm.total)} titles (${pf.format(mm.mAll / mm.total * 100)} %).</span>` : ''}
       ${mm ? `<span class="sg-detail">${sel
         ? `Metadata: ${nf.format(mm.hit)} of ${nf.format(mm.inWin)} titles from these years match (${pf.format(mm.hit / mm.inWin * 100)} %).`
         : `Metadata: ${nf.format(mm.inWin)} of ${nf.format(mm.total)} titles are from these years${mm.total ? ` (${pf.format(mm.inWin / mm.total * 100)} %)` : ''}.`}</span>` : ''}
