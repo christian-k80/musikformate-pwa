@@ -467,7 +467,7 @@ function missingClocks() {   // formats without any clock, and formats that stil
   const none = [], sheetOnly = [];
   for (const f of state.data.formats) {
     const e = state.customClocks[f.name], own = e && e.lists && e.lists.some(l => l.labels.some(Boolean));
-    if (f.clock) { if (!(e && e.std)) sheetOnly.push(f.name); } else if (!own) none.push(f.name);
+    if (f.clock ? !(e && e.std) : !own) none.push(f.name);
   }
   return { none, sheetOnly };
 }
@@ -475,7 +475,7 @@ function missingClocks() {   // formats without any clock, and formats that stil
 function showMissingClocks(m) {
   const list = a => `<ul>${a.slice(0, 40).map(n => `<li>${esc(n)}</li>`).join('')}${a.length > 40 ? `<li>… and ${a.length - 40} more</li>` : ''}</ul>`;
   const parts = [];
-  if (m.none.length) parts.push(`<strong>No broadcast clock yet (${m.none.length}):</strong>${list(m.none)}Add a clock file to the sync folder or create the clock in the format's Broadcast Clock window.`);
+  if (m.none.length) parts.push(`<strong>No broadcast clock yet (${m.none.length}):</strong>${list(m.none)}Add a clock file for each of them to the sync folder.`);
   if (m.sheetOnly.length) parts.push(`<strong>No clock file in the sync folder (${m.sheetOnly.length}), still the clock of the sheet:</strong>${list(m.sheetOnly)}`);
   if (parts.length) showMessage('Missing broadcast clocks', parts.join('<br>'));
 }
@@ -492,7 +492,9 @@ async function syncFolder({ force = false, silent = false } = {}) {   // silent:
   const exportsDone = [], clocksDone = [], notes = [];
   let unchanged = 0;
   try {
-    const seen = {}, changed = [];
+    const seen = {}, changed = [], clk = {};
+    if (sy.rec.clk && !force) for (const [n, fm] of Object.entries(sy.rec.clk)) clk[n] = fm;
+    if (!sy.rec.clk) force = true;   // first sync with this version: read everything once so clock files are recorded
     for await (const [name, h] of dir.entries()) {
       if (h.kind !== 'file' || !/\.(txt|csv|xml)$/i.test(name)) continue;
       const file = await h.getFile(), sig = `${file.lastModified}:${file.size}`;
@@ -509,7 +511,7 @@ async function syncFolder({ force = false, silent = false } = {}) {   // silent:
         if (!info) { unknown.push(name); continue; }
         const r = clockItemsOf(name, text, info);
         notes.push(...r.problems.map(p => p.replace(/&[a-z]+;/g, '')));
-        if (r.items.length) { applyClockItems(info.format, r.items, { replaceAll: info.whole }); clocksDone.push(...r.items.map(x => x.name)); }
+        if (r.items.length) { clk[name] = info.format.name; applyClockItems(info.format, r.items, { replaceAll: info.whole }); clocksDone.push(...r.items.map(x => x.name)); }
       } else {   // format export
         const res = parseMeta(parseCsvText(text));
         if (res.error) { unknown.push(name); continue; }
@@ -517,8 +519,16 @@ async function syncFolder({ force = false, silent = false } = {}) {   // silent:
         exportsDone.push(...Object.values(res.names));
       }
     }
+    for (const n of Object.keys(clk)) if (!(n in seen)) delete clk[n];
+    const keep = new Set(Object.values(clk));
+    const removed = Object.keys(state.customClocks).filter(k => !keep.has(k));   // clocks without a file in the folder are deleted
+    removed.forEach(k => delete state.customClocks[k]);
+    if (removed.length) { saveCustomClocks(); }
     if (metaDone.length) await mergeMeta(metaDone);
-    if (clocksDone.length) { saveCustomClocks(); if ($('#clockdlg').open) renderClocks(); updateSuggest(); }
+    if (clocksDone.length) saveCustomClocks();
+    sy.rec = { ...sy.rec, clk };
+    if ($('#clockdlg').open) { if (removed.length && state.clockFormat && !clockOfFormat(state.clockFormat)) state.clockMode = 'std'; renderClocks(); }
+    updateSuggest();
     const gone = Object.keys(sy.rec.files).filter(n => !(n in seen));
     if (unknown.length) notes.push(`not recognised: ${unknown.slice(0, 4).join(', ')}${unknown.length > 4 ? ' …' : ''}`);
     if (gone.length) notes.push(`no longer in the folder: ${gone.length} file(s), their data was kept`);
@@ -526,12 +536,13 @@ async function syncFolder({ force = false, silent = false } = {}) {   // silent:
     const parts = [];
     if (exportsDone.length) parts.push(`${exportsDone.length} export${exportsDone.length === 1 ? '' : 's'} (${[...new Set(exportsDone)].slice(0, 4).join(', ')}${new Set(exportsDone).size > 4 ? ' …' : ''})`);
     if (clocksDone.length) parts.push(`${clocksDone.length} clock${clocksDone.length === 1 ? '' : 's'} (${clocksDone.slice(0, 4).join(', ')}${clocksDone.length > 4 ? ' …' : ''})`);
+    if (removed.length) parts.push(`${removed.length} clock${removed.length === 1 ? '' : 's'} without a file removed`);
     if (!parts.length) parts.push('everything up to date');
     if (unchanged) parts.push(`${unchanged} unchanged`);
     const miss = missingClocks();
     if (miss.none.length) notes.push(`${miss.none.length} format${miss.none.length === 1 ? '' : 's'} without a broadcast clock`);
     if (miss.sheetOnly.length) notes.push(`${miss.sheetOnly.length} without a clock file`);
-    sy.rec = { files: seen, date: new Date().toISOString(), summary: [...parts, ...notes].join(' · ') };
+    sy.rec = { files: seen, clk, date: new Date().toISOString(), summary: [...parts, ...notes].join(' · ') };
     try { await metaIdb('readwrite', s => s.put(sy.rec, 'syncrec')); } catch { /* the next sync simply reads again */ }
     if (!silent) showMissingClocks(miss);   // at start-up only the status line mentions them
   } catch (e) {
@@ -966,7 +977,7 @@ function applyClockItems(f, items, { replaceAll = false } = {}) {   // puts impo
 
 async function importClockFiles(files) {   // any number of clocks into the clock of the format shown in the dialog
   const f = state.clockFormat;
-  if (!f || f.clock) return;
+  if (!f) return;
   const items = [], problems = [];
   for (const file of files) { const r = clockItemsOf(file.name, await file.text()); items.push(...r.items); problems.push(...r.problems); }
   const done = applyClockItems(f, items);
@@ -1006,10 +1017,11 @@ function overrideOf(std, e) {   // standard clock whose positions were replaced 
   return { ...std, custom: true, synced: true, imported: true, lists: e.lists, alt: undefined, clock1: undefined, clock2: undefined,
     categories: [...new Set([...(e.cats || []), ...used].filter(Boolean))] };
 }
+const syncActive = () => !!(state.sync && state.sync.dir && state.sync.rec && state.sync.rec.clk);
 function clockOfFormat(f) {   // the clock shown and rated for a format: standard, standard replaced by synced files, or own clock
   const std = f.clock ? (state.data.clocks || []).find(c => c.id === f.clock) : null;
   const e = state.customClocks[f.name];
-  if (std) return e && e.std ? overrideOf(std, e) : std;
+  if (std) return e && e.std ? overrideOf(std, e) : (syncActive() ? null : std);   // after a sync only clocks that exist as files are shown
   return customClockOf(f);
 }
 const baseClock = () => state.clockFormat ? clockOfFormat(state.clockFormat) : (state.data.clocks || []).find(x => x.id === state.clockId);
@@ -1416,7 +1428,7 @@ function bind() {
     const f = state.clockFormat;
     if (e.target.closest('#cc-create')) {
       const n = k => Math.max(1, Math.min(MAX_POS, parseInt(document.querySelectorAll('.cc-n')[k].value, 10) || 18));
-      state.customClocks[f.name] = { lists: [1, 2].map((num, k) => ({ num, name: clockName(f.name, num), labels: Array(n(k)).fill('') })) };
+      state.customClocks[f.name] = { lists: [1, 2].map((num, k) => ({ num, name: clockName(f.name, num), labels: Array(n(k)).fill('') })), ...(f.clock ? { std: true } : {}) };
       saveCustomClocks(); renderClocks(); updateSuggest();
     } else if (e.target.closest('#cc-delete')) {
       if (!confirm(`Delete the broadcast clock of ${f.name}?`)) return;

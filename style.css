@@ -496,3 +496,7 @@ select.cat option { background: #fff; color: #1b1b1b; }
 #clockdlg .rot.many td.rc { width: auto; }
 #clockdlg .rot.many .bar { display: none; }
 #clockdlg .rot.many .rcell { justify-content: flex-end; }
+
+/* wide rotation tables (many or long clock names) scroll sideways instead of being cut off */
+#rot-card { overflow-x: auto; }
+#rot-card .rot { min-width: max-content; }
