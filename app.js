@@ -1207,7 +1207,11 @@ function clockMatch(c, win, titles) {   // titles: the imported export of the fo
     const y = catYears(label, c);
     per[label] = per[label] || { count: 0, frac: 0 };
     per[label].count++;
-    if (!y) { undated++; continue; }
+    if (!y) {   // no period known: take the titles of the export category with the same code (e.g. "P - Pop" -> category P)
+      const own = titles && titles.filter(x => x.y && plain(x.c || '') === plain(catCode(label)));
+      if (own && own.length) { per[label].frac = own.filter(x => x.y[0] >= win[0] && x.y[0] <= win[1]).length / own.length; score += per[label].frac; } else undated++;
+      continue;
+    }
     let ov;
     if (years) {   // from the export: share of the format's titles of this category period that were released in the target years
       const pool = years.filter(v => v >= y[0] && v <= y[1]);
