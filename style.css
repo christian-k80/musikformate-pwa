@@ -503,3 +503,6 @@ select.cat option { background: #fff; color: #1b1b1b; }
 #rot-card .rot td:first-child, #rot-card .rot th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }   /* the category stays visible while scrolling */
 .cc-actions { margin-top: 12px; }
 .cat-period { color: var(--muted); font-size: .85em; margin-left: 4px; white-space: nowrap; }   /* release period from the export, right of the category name */
+#per-card .per-wrap { overflow-x: auto; }
+#per-card .per td.num, #per-card .per th:not(:first-child) { text-align: right; white-space: nowrap; }
+#per-card .per-note { padding: 6px 16px 12px; margin: 0; }

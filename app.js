@@ -1052,6 +1052,21 @@ function exportPeriod(label) {   // release period of the category in the import
   const ys = t.filter(x => x.y && plain(x.c || '') === plain(catCode(label))).flatMap(x => x.y);
   return ys.length ? `${Math.min(...ys)}-${Math.max(...ys)}` : '';
 }
+function periodsHtml(c) {   // evaluation of the clock: release period of every category, read from the export of the format
+  const f = state.clockFormat, t = f && state.metaIdx && state.metaIdx.get(f.id);
+  if (!t || !t.length) return '';
+  const sets = clockSets(c), cats = [...new Set(sets.flatMap(x => x.labels).filter(Boolean))];
+  const nf = new Intl.NumberFormat('en-GB');
+  const rows = cats.map(label => {
+    const own = t.filter(x => plain(x.c || '') === plain(catCode(label))), ys = own.filter(x => x.y).flatMap(x => x.y);
+    const pos = sets.map(x => x.labels.filter(l => l === label).length);
+    const per = ys.length ? `${Math.min(...ys)}-${Math.max(...ys)}` : /\d{4}\s*-\s*\d{4}\s*$/.test(label) ? 'in the clock name' : '–';
+    return `<tr><td><span class="dot" data-color="${catColor(label)}"></span>${esc(label)}</td>${pos.map(n => `<td class="num">${n}</td>`).join('')}<td class="num">${own.length ? nf.format(own.length) : '–'}</td><td class="num">${per}</td></tr>`;
+  }).join('');
+  return `<section class="fcard static" id="per-card"><div class="fc-head"><span class="fc-title">Release periods (from the export)</span></div>
+    <div class="per-wrap"><table class="rot per"><thead><tr><th>Category</th>${sets.map(x => `<th>${esc(x.title)}</th>`).join('')}<th>Titles</th><th>Release period</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint per-note">Positions per clock, titles of the category in the export, oldest to youngest release year of these titles.</p></section>`;
+}
 function rotationHtml(c) {
   const sets = clockSets(c);
   const rows = c.categories.map(label => {
@@ -1099,6 +1114,7 @@ function renderClocks() {   // renders the clock of state.clockId into the clock
     ${c.custom && !c.synced ? `<div class="fp-find">${sizeInputs(sets.map(x => ({ name: x.title, n: x.labels.length })))}</div>` : ''}
     <p class="clock-meta">${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
     <section class="fcard static" id="rot-card">${rotationHtml(c)}</section>
+    ${periodsHtml(c)}
     <p class="hint">Change any position with its drop-down – the percentages and charts update automatically. Your changes are saved on this device.${c.custom ? (c.imported ? ' The categories come from the imported clock files.' : ' The category list contains all categories of the standard clocks.') : ''}</p>
     <div class="clock-grid">
       ${sets.map(x => clockList(x.title, x.key, x.labels, true)).join('')}
@@ -1140,6 +1156,7 @@ function onClockEdit(sel) {
   sel.dataset.color = catColor(sel.value);
   sel.classList.remove('dark-ink');
   $('#rot-card').innerHTML = rotationHtml(c);
+  if ($('#per-card')) { $('#per-card').outerHTML = periodsHtml(c); colorize($('#per-card')); }
   sets.forEach(x => { $(`#clock-body [data-pie="${x.key}"]`).innerHTML = pieSvg(x.title, x.labels); });
   colorize($('#rot-card')); colorize(sel.parentElement);
 }
