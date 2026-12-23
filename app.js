@@ -1090,13 +1090,14 @@ function renderClocks() {   // renders the clock of state.clockId into the clock
       ${state.clockMode === 'xmas' ? `<span class="cm-sep"></span>${b.xmas.map(w => `<button type="button" class="pill ${w.week === state.xmasWeek ? 'on' : ''}" data-cweek="${esc(w.week)}" aria-pressed="${w.week === state.xmasWeek}">${esc(w.week)}</button>`).join('')}` : ''}
     </div>` : ''}
     ${c.synced ? `<p class="hint">These positions come from the sync folder: a changed clock file replaces them. <button type="button" class="linkbtn" id="cc-original">Back to the original clock</button></p>` : ''}
-    ${c.custom && !c.synced ? `<div class="fp-find">${sizeInputs(sets.map(x => ({ name: x.title, n: x.labels.length })))}<label class="btn secondary small" for="clock-file">Import clock file</label><button type="button" class="btn ghost small" id="cc-delete">Delete clock</button></div>` : ''}
+    ${c.custom && !c.synced ? `<div class="fp-find">${sizeInputs(sets.map(x => ({ name: x.title, n: x.labels.length })))}</div>` : ''}
     <p class="clock-meta">${c.focus ? 'Focus ' + esc(c.focus) : ''}${c.audience ? `<span class="tag">Target audience: ${esc(c.audience)}</span>` : ''}</p>
     <section class="fcard static" id="rot-card">${rotationHtml(c)}</section>
     <p class="hint">Change any position with its drop-down – the percentages and charts update automatically. Your changes are saved on this device.${c.custom ? (c.imported ? ' The categories come from the imported clock files.' : ' The category list contains all categories of the standard clocks.') : ''}</p>
     <div class="clock-grid">
       ${sets.map(x => clockList(x.title, x.key, x.labels, true)).join('')}
     </div>
+    ${c.custom && !c.synced ? `<div class="fp-find cc-actions"><label class="btn secondary small" for="clock-file">Import clock file</label><button type="button" class="btn ghost small" id="cc-delete">Delete clock</button></div>` : ''}
     ${c.alt ? `<details class="pools alt">
       <summary>Alternative position tables</summary>
       <p class="hint">The sheet holds a second, unlabelled pair of position tables for this clock. They are not used for the rotation figures above.</p>
