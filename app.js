@@ -1230,7 +1230,9 @@ function updateSuggest() {
   const rated = state.data.formats.map(f => ({ f, c: clockOfFormat(f) })).filter(x => x.c && clockSets(x.c).some(set => set.labels.some(Boolean)))   // clocks with at least one assigned position
     .map(x => ({ ...x, m: clockMatch(x.c, win) }))
     .map(x => ({ ...x, mm: metaMatch(x.f, win) }));
-  const byLang = rated.filter(x => { const fl = x.f.langs || ['English']; return fl.includes('English') || fl.some(l => state.langs.has(l)); });
+  // no language selected: formats with English titles; a language selected: only formats that really have titles in it (imported language column if there is one, else the language of the format)
+  const hasLang = (f, l) => { const t = state.metaIdx && state.metaIdx.get(f.id); return t && t.some(x => x.l) ? t.some(x => x.l === l) : (f.langs || ['English']).includes(l); };
+  const byLang = rated.filter(x => state.langs.size ? [...state.langs].every(l => hasLang(x.f, l)) : (x.f.langs || ['English']).includes('English'));
   // genre / mood rule: a format is only suggested if it has titles from the target years that match the selected genre(s) AND mood(s)
   const sel = state.genres.size > 0 || state.moods.size > 0;
   const list = byLang.filter(x => !sel || (x.mm && x.mm.hit > 0))
