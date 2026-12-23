@@ -1259,6 +1259,11 @@ function updateSuggest() {
   if (from > to) { box.hidden = true; return; }
   const phaseIdx = +$('#fp-phase').value, ph = state.data.formative.phases[phaseIdx];
   const win = targetWindow(from, to, phaseIdx);
+  if (win[0] > win[1]) {   // the chosen phase has not begun yet at these ages: no release years to look at
+    box.hidden = false;
+    box.innerHTML = `<h3>Suggested formats</h3><p class="hint"><strong>${from === to ? `At age ${from}` : `At ages ${from}–${to}`} ${esc(ph.name)} (${esc(ph.years)}) has not begun yet, so there are no release years to suggest from.</strong> Choose an earlier phase.</p>`;
+    return;
+  }
   // language rule: formats with English titles are always suggested; country formats only if their language is selected
   const rated = state.data.formats.map(f => ({ f, c: clockOfFormat(f) })).filter(x => x.c && clockSets(x.c).some(set => set.labels.some(Boolean)))   // clocks with at least one assigned position
     .map(x => ({ ...x, m: clockMatch(x.c, win, state.metaIdx && state.metaIdx.get(x.f.id)) }))
@@ -1307,12 +1312,13 @@ function highlightRange() {
   if (!Number.isFinite(from)) from = to;
   if (!Number.isFinite(to)) to = from;
   if (from > to) [from, to] = [to, from];
+  const clamped = from < min || to > max;
   from = Math.max(from, min); to = Math.min(to, max);
   if (from > to) { msg.textContent = `Outside the table (ages ${min}–${max}).`; return; }
   const rows = [];
   for (let age = from; age <= to; age++) { const r = table.querySelector(`tr[data-age="${age}"]`); if (r) { r.classList.add('hit'); rows.push(r); } }
   table.classList.add('filtering');
-  msg.textContent = from === to ? `Age ${from}` : `Ages ${from}–${to} (${rows.length} rows)`;
+  msg.textContent = (from === to ? `Age ${from}` : `Ages ${from}–${to} (${rows.length} rows)`) + (clamped ? ` – values outside ${min}–${max} were cut to the table` : '');
   const wrap = table.parentElement;   // first highlighted row just below the sticky header
   wrap.scrollTo({ top: Math.max(0, rows[0].offsetTop - table.tHead.offsetHeight - 4), behavior: 'smooth' });
 }
